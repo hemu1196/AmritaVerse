@@ -1,0 +1,28 @@
+{
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.180.0"
+  },
+  "description": "AmritaVerse AI \u2014 Explore Your Campus Beyond Reality. Real-map 3D smart campus of Amrita Coimbatore: live OpenStreetMap geometry, structurally reconstructed buildings, patchwork terrain, photo-matched AB I, on-device AI assistant, walk/drive, routes, 2D map, PWA.",
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.180.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.1.0",
+    "vitest": "^3.2.0"
+  },
+  "name": "amritaverse",
+  "private": true,
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "type": "module",
+  "version": "3.1.0"
+}

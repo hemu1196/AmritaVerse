@@ -1,2 +1,202 @@
+# AmritaVerse AI
+
+**Explore Your Campus Beyond Reality.**
+
+Real-map 3D smart campus of Amrita Vishwa Vidyapeetham, Coimbatore
+(Ettimadai). Student prototype — not official. Approximations are
+labelled in-app.
+
+## 3.0 changelog (next-generation immersive upgrade, 2026-12-29)
+- **Rebrand:** AmritaVerse AI — *Explore Your Campus Beyond Reality*.
+- **AI assistant (on-device):** English/Telugu/Tamil intent parsing over
+  the live directory, typed focus/route/tour actions, citations and
+  uncertainty; voice in/out guarded and muted by default. No hosted LLM
+  claim — see [docs/ai-architecture.md](docs/ai-architecture.md).
+- **Environment:** morning/midday/golden/sunset/night/overcast/rain
+  presets + IST Now; night lit windows, lamps and stars; rain particles.
+- **Navigation:** turn-by-turn directions from the route polyline,
+  accessibility preference (main/paved; step-free unknown), climb
+  reported not verified.
+- **Tours & encyclopedia:** first-day, parents/admission, sports and food
+  themed tours; building cards with floors/what's-inside (verified-only)
+  and walk time from Main Gate; favourites/recent, large text, dark UI,
+  fullscreen, Low/Medium/High/Ultra graphics.
+- **Landmarks:** distinct AB II / AB III / Central Library fronts, running
+  track with lanes, courtyards, parking markings, wayfinding signs,
+  labelled demo speed breakers; Nataraja relocated to fountain/gardens in
+  front of AB II per the reference caption (exact spot pending Hem).
+- **Living campus:** student groups, sitting/standing, faculty, bus /
+  bicycle / scooter / SUV, acceleration/braking, simple avoidance.
+- **Community:** local map-correction form + JSON export for moderation;
+  synthetic analytics panel labelled synthetic.
+- Reference gap analysis: [docs/gap-analysis-3.0.md](docs/gap-analysis-3.0.md)
+  (reference repo has no license — inspiration only, nothing copied;
+  LinkedIn video inaccessible, file/screenshots requested).
+
+## v4 changelog (photo-matched upgrade)
+- AB I rebuilt from Hem's photos R02/R03: AMRITA VISHWA VIDYAPEETHAM fascia
+  lettering, red-orange tiled hip roof, white centre gable, 7 dark bronze
+  finials, square-pane glazing + brown openings, wood window, baluster
+  balconies, dark grouped portico columns, white side columns, flagpole,
+  cream/peach 4-storey wings, white veena statue on curved planter.
+- Ground (R04): wet dark asphalt sheen, white dashes, black-and-white kerbs,
+  clipped hedges, instanced royal palms, gradient sky + clouds, layered
+  mountains, fountain jets/ripples.
+- Consistency (R05/R08): facade-kit variation per building; bronze-green
+  Nataraja with flame aureole + pebble bed (placement unverified).
+- Signature: cinematic arrival tour, photo compare slider (Hem's photos),
+  photo mode (hide UI, time of day, save PNG), shareable hash links
+  (#place= / #view= / #cam=), procedural ambient sound (muted by default),
+  installable PWA with offline shell + 2D fallback.
+- Mobile: bottom-sheet panel, 44px targets, safe-area padding, loading
+  progress, automatic quality drop on sustained low FPS.
+- Audit + comparison: docs/v4-audit.md, docs/photo-comparison.md.
+
+## A–Z setup
+1. Install Node.js LTS (20+). Check: `node -v && npm -v`.
+2. `cd amritaverse && npm install`
+3. Develop: `npm run dev` (add `-- --host` to test on your phone).
+4. Verify: `npm run typecheck && npm test`
+5. Production: `npm run build` then `npm run preview`.
+6. Deploy: any static host; build command `npm run build`, output `dist`.
+   Set the host's base path if not served from `/` (Vite `base`).
+7. First load fetches real OpenStreetMap data via Overpass (needs internet);
+   cached 24h afterwards. Offline → labelled schematic fallback + PWA shell.
+8. Git (no identity was configured in the build environment):
+   `git config user.name "Your Name" && git config user.email "you@example.com"`
+   `git checkout -b feat/amritaverse-ai-3.0 && git add -A && git commit -m "feat: AmritaVerse AI 3.0 immersive smart campus"`
+
 # AmritaVerse
-An interactive 3D digital campus of Amrita Coimbatore, featuring realistic architectural visualization, geospatial navigation, virtual tours and AI-powered campus assistance. Copy description
+
+A browser-based **real-map 3D clone** of Amrita Vishwa Vidyapeetham,
+Coimbatore (Ettimadai): every mapped building, hostel, road and path in
+3D, a Google-Maps-style 2D street map, A–Z directory, walk/drive routing
+on the real road network, first-person walking and a drivable car.
+
+> **Data:** real geography is fetched at runtime from **OpenStreetMap**
+> via the Overpass API (© OpenStreetMap contributors, ODbL — attribution
+> shown in-app). No Google Maps data or imagery is used. Building
+> footprints and roads are real mapped geometry; heights come from OSM
+> tags/floor counts where present and are otherwise estimated by building
+> type. This is **not an official university map** and OSM coverage varies.
+> Exteriors only — no security layout, residence interiors, or restricted
+> spaces. If OpenStreetMap is unreachable, a clearly labelled schematic
+> fallback is shown instead. See [docs/data-sources.md](docs/data-sources.md).
+
+## Run it
+
+Requires Node.js 20+ (developed on Node 24, npm 10).
+
+```bash
+npm install
+npm run dev        # local dev server (Vite prints the URL)
+npm run build      # typecheck + production build into dist/
+npm run preview    # serve the production build locally
+npm run typecheck  # TypeScript only
+npm test           # Vitest unit tests
+```
+
+This repository is private work-in-progress. Do not deploy publicly or
+publish real-campus claims without approval.
+
+## What's inside (Phase 1–5 + real geography + realistic upgrade)
+
+> **Student prototype • not official • approximations labeled** (persistent
+> in-app badge). The AB I hero facade, palm avenue and facade kit are
+> **photo-referenced approximations** built from the Realistic Upgrade
+> Master Prompt's descriptions of photos R02–R08 — **the photos were not
+> attached**; Hem must upload R02–R08 and review AB I resemblance before
+> any resemblance claim. See [docs/reference-audit.md](docs/reference-audit.md)
+> and [docs/model-notes.md](docs/model-notes.md).
+
+- **AB I hero model** on its real OSM footprint: central white volume,
+  glazed mullion front, portico with white columns + balustrade, peach/
+  cream wings, hip roofs with finials, entrance text; Saraswati-style
+  statue on a lotus pedestal with particle-jet fountain; palm avenue +
+  hedges along the main road; camera bookmarks AB1 Front (R02) /
+  AB1 Oblique (R03) / Palm Avenue (R04), also leading the guided tour.
+- **Confidence registry:** every building card shows footprint / facade /
+  height / location status (verified public data / photo-referenced
+  approximation / inferred / fictional) with provenance notes.
+- **Road realism:** asphalt weathering texture, kerbs, sidewalks on main
+  roads, edge lines + centre dashes, smooth joint discs (widths approximate).
+- **Living campus:** seeded deterministic NPC simulation — students with
+  backpacks on footpaths, cars/vans/autos (blank plates) on drivable
+  roads; density slider in Settings. Fictional movement, not real people.
+- **Concepts (labelled):** welcome pavilion, fictional check-in demo
+  ("Illustrative check-in — not real access control", Reset Demo),
+  Nataraja-style sculpture (placement unverified), railway vignette with
+  animated train (conceptual, separate from routing).
+- **Settings:** quality tiers, NPC density, layer toggles
+  (labels/trees/life/railway), day/sunset/overcast lighting.
+
+- **Real 3D campus** (direct Three.js, lazy-loaded): ALL OpenStreetMap
+  building polygons in the campus bbox extruded to real/tagged/estimated
+  heights (one merged mesh, click any building for its real name + OSM
+  tags), real roads as class-width ribbons with centre dashes, leisure/
+  landuse/water/parking polygons, ~1,400 instanced trees on green areas,
+  instanced street lamps, decluttered labels, Western Ghats foothill
+  backdrop, day/sunset lighting, capped pixel ratio, adaptive shadows.
+- **2D street map:** same real geometry on canvas — pan, pinch/scroll
+  zoom, scale bar, north arrow, pins, route line, OSM attribution.
+- **Drive mode:** car with WASD/arrows + touch joystick, boost, handbrake,
+  collision against real footprints, chase camera, reset to nearest road.
+- **Landmarks:** Academic Block I/II/III (AB1/AB2/AB3), Central Library,
+  School of Business, Amriteshwari Hall, Main Canteen, Sports Ground,
+  Swimming Pool, Library Garden — each with provenance and accuracy fields.
+- **Aerial camera:** drag orbit, wheel/pinch zoom, Shift/right-drag pan,
+  click a building to select it, animated focus-on-place.
+- **Walk mode:** drag-look, WASD/arrows, Shift sprint, Space jump with
+  gravity and grounded state, collision against real building polygons,
+  reset, Esc back to aerial. Touch joystick + Boost + Jump on mobile.
+- **Directory A–Z:** every named OSM place with category filters
+  (Hostels / Academic / Library / Halls / Food / Sports / Health / Shops /
+  Worship / Parking / Roads), search, fly-to, provenance place cards.
+  Known hostel names (Mythreyi, Gargi, Gauthama, …) are matched only
+  against real OSM names — positions are never invented.
+- **Route planner:** Dijkstra over the real highway graph (crossings
+  without shared OSM nodes are split geometrically), Walk vs Drive
+  (drive excludes footways/paths, respects one-way tags), distance and
+  time, route drawn along roads in 3D and 2D, explicit no-route state.
+- **Guided tour:** 8 stops, start/pause/resume/previous/next/exit,
+  auto-advance with narration.
+- **Minimap:** real-geometry 2D canvas with route and live player/car
+  heading; tap near a place to fly to it.
+- **Fallbacks:** if OpenStreetMap is unreachable, the labelled schematic
+  campus (10 public landmarks) loads with a Retry button; if WebGL is
+  unavailable, directory/search/routing/2D map still work.
+
+## Controls
+
+| Mode | Input |
+| --- | --- |
+| Aerial | Drag orbit · scroll/pinch zoom · Shift-drag pan · click building |
+| Walk | Drag look · WASD/arrows · Shift sprint · Space jump · Esc aerial |
+| Touch walk | Left joystick · Run toggle · Jump / Reset / Exit buttons |
+
+## Project layout
+
+```
+src/data/       typed place registry + search        src/scene/   Three.js world
+src/gis/        lat/lon <-> local metres projection  src/player/  collision
+src/navigation/ graph, Dijkstra, directions          src/tour/    guided + themed tours
+src/ai/         on-device campus assistant           src/scene/   environment presets
+src/ui/         React panels, minimap, joystick      docs/        roadmap, sources, ADR…
+```
+
+## Limitations
+
+- Schematic fallback positions are not survey-derived; real mode uses OSM geometry.
+- Buildings are procedural massing models, not replicas; no interiors.
+- Collision uses footprint AABBs (conservative at rotated corners).
+- Assistant is on-device retrieval (no hosted LLM/RAG backend yet — design in docs/ai-architecture.md); no timetable yet.
+- Screenshots: capture real ones from `npm run dev` before sharing; none are
+  committed yet, so nothing here claims a verified visual result beyond the
+  build/test evidence in [docs/test-report.md](docs/test-report.md).
+
+## Docs
+
+[Roadmap](docs/roadmap.md) · [Architecture](docs/architecture.md) ·
+[Data sources](docs/data-sources.md) · [Asset licenses](docs/asset-licenses.md) ·
+[Test report](docs/test-report.md) · [Gap analysis 3.0](docs/gap-analysis-3.0.md) ·
+[AI architecture](docs/ai-architecture.md) · [ADR-001: direct Three.js](docs/adr-001-threejs-direct.md)
