@@ -15,6 +15,7 @@ import {
 } from './environment';
 import { buildLandmarkLayer } from './landmarks';
 import { buildStructureLayer, orthoFrustum, type StructureLayer } from './structure';
+import { loadEnabledGlbModels } from './glbLoader';
 export type { EnvironmentPresetId } from './environment';
 export type { QualityTier } from './quality';
 
@@ -1042,6 +1043,8 @@ export class CampusScene {
     this.world.add(buildLandmarkLayer(data));
     this.structureLayer = buildStructureLayer(data, this.isSmall);
     this.world.add(this.structureLayer.group);
+    // Optional progressive GLB override hook (pipeline/ -> public/models/manifest.json)
+    void loadEnabledGlbModels(this.world);
     this.rebuildLife();
     this.applyLayerToggles();
     this.osmBuildingMesh = built.buildingMesh;

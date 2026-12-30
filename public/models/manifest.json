@@ -1,0 +1,26 @@
+{
+  "version": "5.1.0",
+  "origin": {
+    "lat": 10.9036,
+    "lon": 76.8997,
+    "scale": "1 unit = 1 metre"
+  },
+  "note": "Set enabled=true after replacing with a Blender-authored Draco GLB to override the procedural hero.",
+  "models": [
+    {
+      "id": "way/380925364",
+      "name": "Academic Block 1 - School of Engineering",
+      "enabled": false,
+      "status": "pipeline-verified-footprint-glb",
+      "license": "Original (derived from \u00a9 OpenStreetMap contributors, ODbL)",
+      "file": "models/academic/ab1-footprint.glb",
+      "bytes": 3668,
+      "centerLocal": {
+        "x": 338.43,
+        "z": 349.19
+      },
+      "heightM": 14.5,
+      "vertices": 100
+    }
+  ]
+}

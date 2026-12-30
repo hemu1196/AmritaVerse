@@ -140,23 +140,29 @@ export function makeTerrainTexture(): THREE.CanvasTexture {
   // Warm lush tropical meadow base
   g.fillStyle = '#a4c772';
   g.fillRect(0, 0, 512, 512);
-  // Soft layered radial gradients blending lime-green, olive & warm ochre soil
-  for (let i = 0; i < 650; i++) {
+  // Toroidal wrapped radial gradients so 512x512 tiles SEAMLESSLY with zero visible seams!
+  for (let i = 0; i < 420; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
-    const r = 18 + rand() * 68;
+    const r = 24 + rand() * 72;
     const roll = rand();
-    const grad = g.createRadialGradient(x, y, 2, x, y, r);
-    if (roll < 0.36) {
-      grad.addColorStop(0, 'rgba(130, 178, 86, 0.28)'); // lush olive green
-    } else if (roll < 0.68) {
-      grad.addColorStop(0, 'rgba(168, 198, 102, 0.24)'); // sunlit meadow
-    } else {
-      grad.addColorStop(0, 'rgba(198, 168, 114, 0.26)'); // warm dry Coimbatore soil
+    const rgba = roll < 0.36
+      ? 'rgba(130, 178, 86, 0.24)'
+      : roll < 0.68
+        ? 'rgba(168, 198, 102, 0.20)'
+        : 'rgba(198, 168, 114, 0.22)';
+    for (const ox of [-512, 0, 512]) {
+      for (const oy of [-512, 0, 512]) {
+        const cx = x + ox;
+        const cy = y + oy;
+        if (cx < -r || cx > 512 + r || cy < -r || cy > 512 + r) continue;
+        const grad = g.createRadialGradient(cx, cy, 2, cx, cy, r);
+        grad.addColorStop(0, rgba);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      }
     }
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
   // Fine subtle grass grain
   for (let i = 0; i < 12000; i++) {

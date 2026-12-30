@@ -2,6 +2,15 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [5.1.0] — 2026-12-31 (Hybrid Python/Blender GLB Pipeline & Read-Only Gap Analysis)
+- **Read-only reference architecture audit:** Confirmed `IDEA-Amrita/Amrita-3D-Map` carries **`license: null`** (all rights reserved); documented high-level architectural comparison and next milestones in [docs/technical-gap-analysis-5.1.md](docs/technical-gap-analysis-5.1.md) with zero code or asset reuse.
+- **Original hybrid offline asset pipeline (`pipeline/`):**
+  - `pipeline/gis_extract.py`: Pure-Python GIS validator exporting 104 verified features (`99 buildings, 2 railways, 3 statues`) to `public/geojson/campus-metrics.geojson`.
+  - `pipeline/blender_build_campus.py`: Reproducible Blender 4.x `bpy` script generating metric Y-up PBR GLBs from GeoJSON footprints.
+  - `pipeline/build_glb_sample.py`: Pure-Python binary glTF 2.0 (`.glb`) exporter generating verified `public/models/academic/ab1-footprint.glb` (`glTF v2`, `3,668 bytes`) + `public/models/manifest.json`.
+- **Progressive GLB loader hook (`src/scene/glbLoader.ts`):** Wires `GLTFLoader` dynamically against `public/models/manifest.json` so Blender-sculpted Draco GLBs can override any building without modifying React code.
+- **Seamless toroidal terrain texture (`src/scene/structure.ts`):** Wrapped radial patches across all 9 toroidal tile offsets to eliminate faint diagonal seams on outer rolling plains.
+
 ## [5.0.0] — 2026-12-31 (Complete World Reconstruction & Architectural Realism)
 - **Continuous `9.6 × 9.6 km` terrain & distant Western Ghats:** Eliminated terrain edge gaps and close horizon cutoffs (`groundGeo` expanded from `3.2 km` → `9.6 km`, camera `far` `12000`, `skyDome` `8500`, layered ridges at `2.1–5.65 km` with haze).
 - **Decorative campus perimeter wall:** Andrew's convex hull of real OSM buildings + sports/pool areas (`+36 m`), instanced cream masonry wall + terracotta caps + white piers with automatic openings at all drivable roads (illustrative, non-security).
