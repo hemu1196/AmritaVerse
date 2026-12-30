@@ -680,6 +680,80 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     if (bucket.mats.length) makeInstanced(unitBoxGeo, mat, bucket.mats, bucket.cast);
   }
 
+  // ---- Generalized decorative campus perimeter wall (convex hull of real OSM features,
+  // +36 m buffer, automatic openings wherever drivable roads cross — illustrative, non-security).
+  {
+    const hullPts: LocalPoint[] = [];
+    for (const b of data.buildings) {
+      for (const p of b.polygon) hullPts.push(p);
+    }
+    for (const a of data.areas ?? []) {
+      if (a.kind === 'sports' || a.kind === 'water') {
+        for (const p of a.polygon) hullPts.push(p);
+      }
+    }
+    if (hullPts.length >= 6) {
+      // Andrew's monotone chain convex hull
+      const sorted = [...hullPts].sort((p, q) => p.x - q.x || p.z - q.z);
+      const cross = (o: LocalPoint, a: LocalPoint, b: LocalPoint) =>
+        (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+      const lower: LocalPoint[] = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+      }
+      const upper: LocalPoint[] = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+      }
+      const rawHull = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+      const cx = rawHull.reduce((s, p) => s + p.x, 0) / rawHull.length;
+      const cz = rawHull.reduce((s, p) => s + p.z, 0) / rawHull.length;
+      const hull = rawHull.map((p) => {
+        const dx = p.x - cx, dz = p.z - cz;
+        const l = Math.hypot(dx, dz) || 1;
+        return { x: p.x + (dx / l) * 36, z: p.z + (dz / l) * 36 };
+      });
+      const wallMats: THREE.Matrix4[] = [];
+      const capMats: THREE.Matrix4[] = [];
+      const pillarMats: THREE.Matrix4[] = [];
+      const drivableSegs = data.roads.filter((r) => r.drivable).flatMap((r) =>
+        r.points.slice(0, -1).map((p, i) => ({ a: p, b: r.points[i + 1], w: r.width })),
+      );
+      const clearOfRoad = (x: number, z: number) =>
+        !drivableSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 5.5);
+
+      for (let i = 0; i < hull.length; i++) {
+        const a = hull[i];
+        const b = hull[(i + 1) % hull.length];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 6) continue;
+        const steps = Math.max(1, Math.round(len / 18));
+        const segLen = len / steps;
+        const ry = Math.atan2(dx, dz);
+        for (let k = 0; k < steps; k++) {
+          const t0 = k / steps, t1 = (k + 1) / steps;
+          const mx = a.x + dx * ((t0 + t1) / 2);
+          const mz = a.z + dz * ((t0 + t1) / 2);
+          if (!clearOfRoad(mx, mz)) continue;
+          push(wallMats, mx, 1.0, mz, ry, 0.48, 2.0, segLen - 0.15);
+          push(capMats, mx, 2.1, mz, ry, 0.68, 0.22, segLen);
+          const px = a.x + dx * t0;
+          const pz = a.z + dz * t0;
+          if (clearOfRoad(px, pz)) push(pillarMats, px, 1.25, pz, ry, 0.78, 2.5, 0.78);
+        }
+      }
+      if (wallMats.length) {
+        makeInstanced(unitBoxGeo, M.cream, wallMats, false);
+        makeInstanced(unitBoxGeo, M.terracotta, capMats, false);
+        makeInstanced(unitBoxGeo, M.white, pillarMats, false);
+      }
+    }
+  }
+
   stats.windows = winFrameMats.length;
   stats.columns = colMats.length;
   stats.solarPanels = solarMats.length;

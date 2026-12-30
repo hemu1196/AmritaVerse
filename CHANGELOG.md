@@ -2,6 +2,14 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [5.0.0] — 2026-12-31 (Complete World Reconstruction & Architectural Realism)
+- **Continuous `9.6 × 9.6 km` terrain & distant Western Ghats:** Eliminated terrain edge gaps and close horizon cutoffs (`groundGeo` expanded from `3.2 km` → `9.6 km`, camera `far` `12000`, `skyDome` `8500`, layered ridges at `2.1–5.65 km` with haze).
+- **Decorative campus perimeter wall:** Andrew's convex hull of real OSM buildings + sports/pool areas (`+36 m`), instanced cream masonry wall + terracotta caps + white piers with automatic openings at all drivable roads (illustrative, non-security).
+- **Animated railway crossing barriers:** Red/white striped arms synchronized with the conceptual passenger train riding the real south OSM railway (`way/128964718`).
+- **GPU-instanced living campus (`src/scene/life.ts`):** All ~53 animated students/faculty/vehicles collapsed into **10 instanced draw calls** (~280 → 10!). Desktop draw calls fell `1,359` → `569` → **`352`** (`-74.1%`); mobile draw calls hit **`256`** (`< 300`!) with **`1.60 s`** first 3D frame (SwiftShader).
+- **Streamlined world-first topbar UI:** Grouped 11 secondary actions inside a sleek frosted **`More ▾`** popover menu, eliminating horizontal clipping and maximizing 3D viewport space across desktop, portrait, and landscape.
+- Verified with `tsc -b`, `vitest run` (`93/93`), `vite build` (`1.2 MB`), and 12 headless Chrome WebGL screenshots with `0` console/page errors. See [docs/v5.0-release-report.md](docs/v5.0-release-report.md).
+
 ## [4.2.0] — 2026-12-30 (Performance, Walk Sightlines & Production Readiness)
 - **Performance optimization (instancing & material sharing):**
   - Replaced ~550 static `Mesh` boxes in `src/scene/structure.ts` with per-material `InstancedMesh` box buckets, single instanced flower-blossom mesh, and instanced hostel courtyard trees.

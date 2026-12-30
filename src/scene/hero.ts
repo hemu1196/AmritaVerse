@@ -1192,15 +1192,50 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
         );
         const totalLen = Math.max(200, curve.getLength());
         const midPt = curve.getPointAt(0.5);
+        const midTan = curve.getTangentAt(0.5);
         const label = labelSprite('Passenger train — conceptual on OSM track', 42);
         label.position.set(midPt.x, 16, midPt.z);
         railway.add(label);
+
+        // Conceptual animated crossing barriers (red/white striped arms; illustrative only)
+        const crossing = new THREE.Group();
+        crossing.position.set(midPt.x, 0, midPt.z);
+        crossing.rotation.y = Math.atan2(-midTan.z, midTan.x);
+        const barrierArms: THREE.Group[] = [];
+        const whiteMat = new THREE.MeshStandardMaterial({ color: '#f7f5ee', roughness: 0.6 });
+        const redMat = new THREE.MeshStandardMaterial({ color: '#c4322e', roughness: 0.55 });
+        const postMat = new THREE.MeshStandardMaterial({ color: '#3b4248', roughness: 0.65 });
+        for (const side of [-1, 1]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.8, 8), postMat);
+          post.position.set(0, 0.9, side * 5.2);
+          crossing.add(post);
+          const armPivot = new THREE.Group();
+          armPivot.position.set(0, 1.55, side * 5.2);
+          for (let seg = 0; seg < 6; seg++) {
+            const stripe = new THREE.Mesh(
+              new THREE.BoxGeometry(0.12, 0.16, 1.1),
+              seg % 2 === 0 ? redMat : whiteMat,
+            );
+            stripe.position.set(0, 0, -side * (0.65 + seg * 1.1));
+            armPivot.add(stripe);
+          }
+          crossing.add(armPivot);
+          barrierArms.push(armPivot);
+        }
+        railway.add(crossing);
+
         updaters.push((_dt, t) => {
           const u = ((t * 22) / totalLen) % 1;
           const pos = curve.getPointAt(u);
           const tan = curve.getTangentAt(u);
           train.position.copy(pos);
           train.rotation.y = Math.atan2(-tan.z, tan.x);
+          // Lower barriers smoothly as train approaches midpoint (u ≈ 0.5)
+          const distU = Math.abs(u - 0.5);
+          const closed = THREE.MathUtils.clamp(1 - (distU - 0.08) / 0.09, 0, 1);
+          const angle = (1 - closed) * 1.15;
+          barrierArms[0].rotation.x = -angle;
+          barrierArms[1].rotation.x = angle;
         });
       }
     } else {

@@ -233,35 +233,40 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   const group = new THREE.Group();
   const rand = mulberry32(424242);
 
-  // ---- ground: large soft-green plane; foothills backdrop stays in scene.
-  const groundGeo = new THREE.PlaneGeometry(3200, 3200, 96, 96);
+  // ---- ground: vast continuous 9.6 km terrain (zero floating island edge / sky gaps!)
+  const groundGeo = new THREE.PlaneGeometry(9600, 9600, 128, 128);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position as THREE.BufferAttribute;
   const gColors = new Float32Array(gPos.count * 3);
-  // Bright sunlit multipliers over the patchwork terrain texture (avoids dark muddy ground)
   const grass = new THREE.Color('#eef7de');
-  const dry = new THREE.Color('#f7efd6');
-  const forest = new THREE.Color('#97b88c');
+  const dry = new THREE.Color('#f7edd2');
+  const forest = new THREE.Color('#8cae7e');
+  const distant = new THREE.Color('#9db59c');
   const tmp = new THREE.Color();
   for (let i = 0; i < gPos.count; i++) {
     const x = gPos.getX(i);
     const z = gPos.getZ(i);
     const dist = Math.hypot(x, z);
-    // Flat inside the mapped campus; gentle rise toward the Ghats (west/north).
-    const west = THREE.MathUtils.smoothstep(-x, 700, 1500);
-    const north = THREE.MathUtils.smoothstep(-z, 700, 1500);
-    const h = THREE.MathUtils.smoothstep(dist, 900, 1600) * 10 + west * west * 95 + west * north * 75;
-    gPos.setY(i, h - 0.05);
-    const n = 0.5 + 0.5 * Math.sin(x * 0.02 + z * 0.016) * Math.cos(z * 0.018 - x * 0.009);
-    tmp.copy(grass).lerp(dry, n * 0.45);
-    if (h > 18) tmp.lerp(forest, Math.min(1, (h - 18) / 70));
+    // Perfectly flat inside the mapped campus core; gentle rolling Coimbatore plains beyond.
+    const outer = THREE.MathUtils.smoothstep(dist, 980, 3200);
+    const west = THREE.MathUtils.smoothstep(-x, 1250, 3600);
+    const north = THREE.MathUtils.smoothstep(-z, 1250, 3600);
+    const roll = outer * (22 + 18 * Math.sin(x * 0.0021) * Math.cos(z * 0.0019) + 10 * Math.sin((x + z) * 0.0038));
+    const h = roll + west * west * 190 + west * north * 140;
+    gPos.setY(i, h - 0.06);
+    const n = 0.5 + 0.5 * Math.sin(x * 0.015 + z * 0.013) * Math.cos(z * 0.014 - x * 0.008);
+    tmp.copy(grass).lerp(dry, n * 0.42);
+    if (h > 24) tmp.lerp(forest, Math.min(1, (h - 24) / 95));
+    if (dist > 2200) tmp.lerp(distant, Math.min(0.65, (dist - 2200) / 2200));
     gColors.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
   groundGeo.computeVertexNormals();
+  const terrainTex = makeTerrainTexture();
+  terrainTex.repeat.set(18, 18);
   const ground = new THREE.Mesh(
     groundGeo,
-    new THREE.MeshStandardMaterial({ map: makeTerrainTexture(), vertexColors: true, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: terrainTex, vertexColors: true, roughness: 1 }),
   );
   ground.receiveShadow = true;
   group.add(ground);

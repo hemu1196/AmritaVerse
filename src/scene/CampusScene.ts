@@ -220,7 +220,7 @@ export class CampusScene {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.touchAction = 'none';
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.3, 7000);
+    this.camera = new THREE.PerspectiveCamera(52, 1, 0.4, 12000);
     this.car = buildCar();
     this.car.visible = false;
     this.scene.add(this.car);
@@ -327,7 +327,7 @@ export class CampusScene {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(3400, 24, 14),
+      new THREE.SphereGeometry(8500, 28, 16),
       new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }),
     );
     this.scene.add(this.skyDome);
@@ -396,7 +396,7 @@ export class CampusScene {
   }
   get inclination() { return this.polar; }
   zoomBy(factor: number) {
-    this.radius = THREE.MathUtils.clamp(this.radius * factor, 35, 1900);
+    this.radius = THREE.MathUtils.clamp(this.radius * factor, 32, 1650);
   }
   resetCamera() {
     if (this.mode !== 'aerial') this.setMode('aerial');
@@ -501,12 +501,12 @@ export class CampusScene {
       this.scene.add(mesh);
     };
 
-    // Foreground forested ridges (west -> northwest -> north)
-    makeRidge(1450, 2250, 220, '#5a835e', 0.4, Math.PI * 0.58, Math.PI * 1.15);
-    // Distant misty Western Ghats peaks
-    makeRidge(1950, 2950, 390, '#7c9eb2', 2.1, Math.PI * 0.42, Math.PI * 1.48);
-    // Gentle far eastern ridge silhouette for 360° horizon balance
-    makeRidge(2100, 2950, 145, '#89a8b8', 4.0, -Math.PI * 0.32, Math.PI * 0.65);
+    // Foreground forested foothills (well clear of campus: 2.1–3.2 km!)
+    makeRidge(2100, 3250, 290, '#5a825c', 0.4, Math.PI * 0.52, Math.PI * 1.25);
+    // Main Western Ghats mountain range (west -> northwest -> north, 2.8–4.5 km)
+    makeRidge(2850, 4550, 560, '#6e8f9e', 2.1, Math.PI * 0.38, Math.PI * 1.56);
+    // Distant misty Palakkad Gap / Nilgiri peaks (3.8–5.6 km)
+    makeRidge(3850, 5650, 680, '#8ba8b8', 3.4, -Math.PI * 0.15, Math.PI * 2.1);
   }
 
   private buildRoads() {
@@ -1077,14 +1077,14 @@ export class CampusScene {
     }
     this.player.set(this.spawn[0], EYE_HEIGHT, this.spawn[1]);
     this.placeCarOnRoad(this.spawn[0], this.spawn[1]);
-    // Frame the whole real campus (~2 km bbox) with angled architectural-miniature view
-    this.orbitTarget.set(40, 0, 20);
-    this.radius = 780;
-    this.polar = 0.86;
-    this.azimuth = 0.52;
+    // Panoramic architectural-miniature framing showing core campus + distant Western Ghats
+    this.orbitTarget.set(25, 0, -10);
+    this.radius = 840;
+    this.polar = 0.88;
+    this.azimuth = 0.56;
     this.tween = null;
-    (this.scene.fog as THREE.Fog).near = 1400;
-    (this.scene.fog as THREE.Fog).far = 4200;
+    (this.scene.fog as THREE.Fog).near = 1750;
+    (this.scene.fog as THREE.Fog).far = 6200;
     const sc = this.sun.shadow.camera;
     sc.left = -1150; sc.right = 1150; sc.top = 1150; sc.bottom = -1150; sc.far = 2600;
     sc.updateProjectionMatrix();

@@ -119,6 +119,7 @@ export default function App() {
   const [tourTitle, setTourTitle] = useState('Guided tour');
   const [gateWalk, setGateWalk] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
   const hashApplied = useRef(false);
 
   const isReal = dataStatus === 'real' && osm !== null;
@@ -725,7 +726,7 @@ export default function App() {
               disabled={!isReal}
               title={isReal ? '2D street map' : '2D map needs real OSM data'}
             >
-              2D map
+              2D
             </button>
           </div>
           <div className="segmented" role="group" aria-label="Camera mode">
@@ -745,55 +746,57 @@ export default function App() {
               ))}
             </select>
           </label>
-          <button
-            onClick={() => {
-              const preset = istNowPreset();
-              applyLighting(preset);
-              setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
-            }}
-          >
-            IST Now
-          </button>
           <button className="primary" onClick={() => setAssistantOpen((v) => !v)} aria-expanded={assistantOpen}>
-            AI Assistant
+            AI
           </button>
-          <button onClick={startArrival}>Arrival tour</button>
-          <button onClick={startTour}>Guided tour</button>
-          <label className="env-picker">
-            <span className="sr-only">Themed tour</span>
-            <select
-              value=""
-              onChange={(e) => { if (e.target.value) startThemedTour(e.target.value); }}
-              aria-label="Themed tour"
+          <div className="more-menu-wrap">
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              className={moreOpen ? 'active' : ''}
             >
-              <option value="">Themed tours…</option>
-              {THEMED_TOURS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-            </select>
-          </label>
-          <button
-            onClick={() => {
-              const bm = bookmarks[0];
-              if (bm) { setCompare(bm); goBookmark(bm); }
-              else setNotice('Photo compare needs the real map loaded first.');
-            }}
-          >
-            Compare photo
-          </button>
-          <button onClick={() => setPhotoMode(true)}>Photo mode</button>
-          <button onClick={toggleSound} aria-pressed={soundOn}>{soundOn ? 'Sound off' : 'Sound on'}</button>
-          <button
-            onClick={() => {
-              const cam = sceneRef.current?.getCameraHash();
-              if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
-            }}
-          >
-            Share view
-          </button>
-          <button onClick={() => setWelcomeOpen(true)}>Welcome demo</button>
-          <button onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen}>
-            Settings
-          </button>
-          <button onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>Help</button>
+              More ▾
+            </button>
+            {moreOpen && (
+              <div className="more-menu card" role="menu" aria-label="More campus tools">
+                <button role="menuitem" onClick={() => {
+                  const preset = istNowPreset();
+                  applyLighting(preset);
+                  setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
+                  setMoreOpen(false);
+                }}>IST Now</button>
+                <button role="menuitem" onClick={() => { startArrival(); setMoreOpen(false); }}>Arrival tour</button>
+                <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
+                <select
+                  value=""
+                  aria-label="Themed tour"
+                  onChange={(e) => { if (e.target.value) { startThemedTour(e.target.value); setMoreOpen(false); } }}
+                >
+                  <option value="">Themed tours…</option>
+                  {THEMED_TOURS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+                </select>
+                <button role="menuitem" onClick={() => {
+                  const bm = bookmarks[0];
+                  if (bm) { setCompare(bm); goBookmark(bm); }
+                  else setNotice('Photo compare needs the real map loaded first.');
+                  setMoreOpen(false);
+                }}>Compare photo</button>
+                <button role="menuitem" onClick={() => { setPhotoMode(true); setMoreOpen(false); }}>Photo mode</button>
+                <button role="menuitem" onClick={() => { toggleSound(); setMoreOpen(false); }} aria-pressed={soundOn}>
+                  {soundOn ? 'Sound off' : 'Sound on'}
+                </button>
+                <button role="menuitem" onClick={() => {
+                  const cam = sceneRef.current?.getCameraHash();
+                  if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
+                  setMoreOpen(false);
+                }}>Share view</button>
+                <button role="menuitem" onClick={() => { setWelcomeOpen(true); setMoreOpen(false); }}>Welcome demo</button>
+                <button role="menuitem" onClick={() => { setSettingsOpen((v) => !v); setMoreOpen(false); }}>Settings</button>
+                <button role="menuitem" onClick={() => { setHelpOpen((v) => !v); setMoreOpen(false); }}>Help</button>
+              </div>
+            )}
+          </div>
           <button className="panel-toggle" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
             {panelOpen ? 'Hide panel' : 'Places A–Z'}
           </button>
