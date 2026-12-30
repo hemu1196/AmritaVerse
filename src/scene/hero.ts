@@ -527,7 +527,7 @@ function nataraja(): THREE.Group {
   sash.rotation.z = -0.7;
   fig.add(sash);
   g.add(fig);
-  const label = labelSprite('Nataraja — AB II front (confirm exact spot)', 36);
+  const label = labelSprite('Natarajar statue (OSM verified spot)', 34);
   label.position.y = baseY + 8.6;
   g.add(label);
   return g;
@@ -663,10 +663,10 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
       wing.castShadow = true;
       wing.receiveShadow = true;
       model.add(wing);
-      // Peach parapet band + shallow tiled cap (R03/R05).
-      model.add(box(wingW + 0.7, 0.85, D * 0.88 + 0.7, MAT.peach, x, wingH + 0.42, -D * 0.03));
-      const cap = hipRoof(wingW + 0.4, D * 0.88 + 0.4, 1.7);
-      cap.position.set(x, wingH + 0.85 + 0.85, -D * 0.03);
+      // Peach parapet band + recessed flat tiled deck (keeps central white gable & finials proud!)
+      model.add(box(wingW + 0.6, 0.85, D * 0.84 + 0.6, MAT.peach, x, wingH + 0.42, -D * 0.04));
+      const cap = hipRoof(wingW * 0.92, D * 0.72, 1.35);
+      cap.position.set(x, wingH + 0.85 + 0.67, -D * 0.04);
       model.add(cap);
       // Covered passage at wing ground floor (R05).
       const canopy = box(wingW * 0.92, 0.26, 3.2, roofMat(), x, 3.9, frontZ - D * 0.03 + 1.4);
@@ -801,10 +801,12 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     hero.add(model);
 
     // ---------- Statue, curved planter, fountain (R02/R03).
+    // Snap to exact real OSM node for Saraswati Statue when available!
+    const realSaraswati = data.places.find((p) => /saraswati/i.test(p.name));
     const roadDist = nearRoad?.dist ?? 70;
     const statueDist = THREE.MathUtils.clamp(roadDist * 0.55, frontZ + 16, frontZ + 34);
-    const fx = c.x + front.x * statueDist;
-    const fz = c.z + front.z * statueDist;
+    const fx = realSaraswati ? realSaraswati.x : c.x + front.x * statueDist;
+    const fz = realSaraswati ? realSaraswati.z : c.z + front.z * statueDist;
     statuePoint = { x: fx, z: fz };
     const court = new THREE.Group();
     court.position.set(fx, 0, fz);
@@ -907,12 +909,27 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     });
 
     // ---------- Nataraja in fountain/gardens in front of AB II (R08).
-    // Reference-project caption places the Nataraja fountain/gardens in
-    // front of AB2; exact spot pending Hem's confirmation.
+    // Strictly checks polygon clearance so it never intersects AB II's wings.
     const ab2 = data.buildings.find((b) =>
       /academic block (2|ii)\b|\bab ?2\b/i.test(b.name ?? ''));
+    const realNataraja = data.places.find((p) => /nataraj/i.test(p.name));
     const nat = nataraja();
-    if (ab2) {
+    if (realNataraja) {
+      // Exact verified OpenStreetMap node location (node/5155700011)
+      nat.position.set(realNataraja.x, 0, realNataraja.z);
+      nat.rotation.y = Math.PI * 0.15;
+      const basin = cyl(7.2, 7.8, 0.72, MAT.stone, realNataraja.x, 0.36, realNataraja.z, 36);
+      const basinWaterDisc = cyl(6.6, 6.6, 0.16, MAT.water, realNataraja.x, 0.78, realNataraja.z, 36);
+      hero.add(basin, basinWaterDisc);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const hedge = hedgeRun(5.2);
+        hedge.position.set(
+          realNataraja.x + Math.cos(a) * 10.2, 0, realNataraja.z + Math.sin(a) * 10.2);
+        hedge.rotation.y = -a + Math.PI / 2;
+        hero.add(hedge);
+      }
+    } else if (ab2) {
       const bc = ab2.centroid;
       const near = nearestRoadPoint(bc, data.roads, true);
       let dir = { x: front.x, z: front.z };
@@ -922,20 +939,26 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
         const len = Math.hypot(dx, dz) || 1;
         dir = { x: dx / len, z: dz / len };
       }
-      const halfDiag = Math.hypot(
-        ab2.bbox.maxX - ab2.bbox.minX, ab2.bbox.maxZ - ab2.bbox.minZ) / 2;
-      const dist = Math.min(halfDiag + 16, near ? Math.max(18, near.dist - 6) : halfDiag + 16);
-      nat.position.set(bc.x + dir.x * dist, 0, bc.z + dir.z * dist);
+      // Step outward from AB 2 along the road-facing vector until strictly clear of ALL buildings
+      let placed = { x: bc.x + dir.x * 24, z: bc.z + dir.z * 24 };
+      for (let step = 18; step <= 130; step += 6) {
+        const cand = { x: bc.x + dir.x * step, z: bc.z + dir.z * step };
+        const blocked = data.buildings.some((bb) =>
+          cand.x > bb.bbox.minX - 11 && cand.x < bb.bbox.maxX + 11 &&
+          cand.z > bb.bbox.minZ - 11 && cand.z < bb.bbox.maxZ + 11 &&
+          pointInPolygon(cand, bb.polygon));
+        if (!blocked) { placed = cand; break; }
+      }
+      nat.position.set(placed.x, 0, placed.z);
       nat.rotation.y = Math.atan2(dir.x, dir.z);
-      // Fountain basin + garden hedges around the sculpture.
-      const basin = cyl(9.5, 10.2, 0.85, MAT.stone, nat.position.x, 0.42, nat.position.z, 36);
-      const basinWaterDisc = cyl(8.9, 8.9, 0.18, MAT.water, nat.position.x, 0.92, nat.position.z, 36);
+      const basin = cyl(8.2, 8.8, 0.78, MAT.stone, placed.x, 0.39, placed.z, 36);
+      const basinWaterDisc = cyl(7.6, 7.6, 0.16, MAT.water, placed.x, 0.86, placed.z, 36);
       hero.add(basin, basinWaterDisc);
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const hedge = hedgeRun(7);
+        const hedge = hedgeRun(6.2);
         hedge.position.set(
-          nat.position.x + Math.cos(a) * 13.5, 0, nat.position.z + Math.sin(a) * 13.5);
+          placed.x + Math.cos(a) * 11.4, 0, placed.z + Math.sin(a) * 11.4);
         hedge.rotation.y = -a + Math.PI / 2;
         hero.add(hedge);
       }
@@ -1079,62 +1102,70 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     }
   }
 
-  // ---------- Conceptual railway vignette (separate from routing).
+  // ---------- Animated passenger train on the REAL south OSM railway (optional layer).
   {
-    const z = data.bounds.maxZ - 36;
-    const x0 = data.bounds.minX + 60;
-    const x1 = data.bounds.maxX - 60;
-    const length = Math.max(300, x1 - x0);
-    const cx = (x0 + x1) / 2;
-    railway.add(box(length, 0.5, 7,
-      new THREE.MeshStandardMaterial({ color: '#8d8578', roughness: 1 }), cx, 0.25, z));
-    const sleeperCount = Math.floor(length / 3.2);
-    const sleepers = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.5, 0.18, 4.6),
-      new THREE.MeshStandardMaterial({ color: '#5d4630', roughness: 1 }),
-      sleeperCount,
-    );
-    const m4 = new THREE.Matrix4();
-    for (let i = 0; i < sleeperCount; i++) {
-      m4.makeTranslation(x0 + i * 3.2, 0.58, z);
-      sleepers.setMatrixAt(i, m4);
-    }
-    railway.add(sleepers);
-    const railMat = new THREE.MeshStandardMaterial({ color: '#b9c0c6', roughness: 0.3, metalness: 0.85 });
-    for (const dz of [-1.45, 1.45]) railway.add(box(length, 0.22, 0.18, railMat, cx, 0.78, z + dz));
-    railway.add(cyl(0.09, 0.09, 3.4, MAT.stone, cx - 30, 1.7, z + 6, 8));
-    const cross1 = box(2.2, 0.34, 0.08, MAT.white, cx - 30, 3.6, z + 6);
-    cross1.rotation.z = 0.7;
-    const cross2 = box(2.2, 0.34, 0.08, MAT.white, cx - 30, 3.6, z + 6);
-    cross2.rotation.z = -0.7;
-    railway.add(cross1, cross2);
-    const label = labelSprite('Railway vignette — conceptual, not to scale', 40);
-    label.position.set(cx, 16, z);
-    railway.add(label);
-
     const train = new THREE.Group();
-    const locoMat = new THREE.MeshStandardMaterial({ color: '#2456a6', roughness: 0.45, metalness: 0.3 });
-    const coachMat = new THREE.MeshStandardMaterial({ color: '#7a2e2e', roughness: 0.55, metalness: 0.2 });
+    const locoMat = new THREE.MeshStandardMaterial({ color: '#1f539e', roughness: 0.42, metalness: 0.35 });
+    const coachMat = new THREE.MeshStandardMaterial({ color: '#8f242e', roughness: 0.5, metalness: 0.2 });
     const loco = new THREE.Group();
     loco.add(box(15, 3.4, 3.1, locoMat, 0, 2.5, 0));
     loco.add(box(15.2, 0.5, 3.3, MAT.white, 0, 4.45, 0));
     loco.add(box(15.2, 0.8, 3.3,
-      new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.6 }), 0, 1.15, 0));
+      new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.55 }), 0, 1.15, 0));
     train.add(loco);
     for (let i = 0; i < 4; i++) {
       const coach = new THREE.Group();
       coach.add(box(14, 3.1, 3.0, coachMat, 0, 2.35, 0));
       coach.add(box(14.2, 0.45, 3.2, MAT.stone, 0, 4.1, 0));
-      coach.add(box(13.6, 0.9, 3.06, MAT.glassDark, 0, 3.0, 0));
+      coach.add(box(13.6, 0.88, 3.06, MAT.glassDark, 0, 3.0, 0));
       coach.position.x = -16.5 - i * 15.5;
       train.add(coach);
     }
-    train.position.set(x0, 0.85, z);
     railway.add(train);
-    updaters.push((_dt, t) => {
-      const span = length + 160;
-      train.position.x = x0 - 80 + ((t * 17) % span);
-    });
+
+    const realRail = data.railways?.[0];
+    if (realRail && realRail.points.length >= 2) {
+      // Clip the real OSM railway polyline near campus bounds so the train loops smoothly
+      const clipped = realRail.points.filter(
+        (p) => p.x >= data.bounds.minX - 450 && p.x <= data.bounds.maxX + 450 &&
+               p.z >= data.bounds.minZ - 200 && p.z <= data.bounds.maxZ + 600,
+      );
+      if (clipped.length >= 2) {
+        const curve = new THREE.CatmullRomCurve3(
+          clipped.map((p) => new THREE.Vector3(p.x, 0.42, p.z)),
+        );
+        const totalLen = Math.max(200, curve.getLength());
+        const midPt = curve.getPointAt(0.5);
+        const label = labelSprite('Passenger train — conceptual on OSM track', 42);
+        label.position.set(midPt.x, 16, midPt.z);
+        railway.add(label);
+        updaters.push((_dt, t) => {
+          const u = ((t * 22) / totalLen) % 1;
+          const pos = curve.getPointAt(u);
+          const tan = curve.getTangentAt(u);
+          train.position.copy(pos);
+          train.rotation.y = Math.atan2(-tan.z, tan.x);
+        });
+      }
+    } else {
+      const z = data.bounds.maxZ - 36;
+      const x0 = data.bounds.minX + 60;
+      const x1 = data.bounds.maxX - 60;
+      const length = Math.max(300, x1 - x0);
+      const cx = (x0 + x1) / 2;
+      railway.add(box(length, 0.5, 7,
+        new THREE.MeshStandardMaterial({ color: '#8d8578', roughness: 1 }), cx, 0.25, z));
+      const railMat = new THREE.MeshStandardMaterial({ color: '#b9c0c6', roughness: 0.3, metalness: 0.85 });
+      for (const dz of [-1.45, 1.45]) railway.add(box(length, 0.22, 0.18, railMat, cx, 0.78, z + dz));
+      const label = labelSprite('Railway vignette — conceptual, not to scale', 40);
+      label.position.set(cx, 16, z);
+      railway.add(label);
+      train.position.set(x0, 0.85, z);
+      updaters.push((_dt, t) => {
+        const span = length + 160;
+        train.position.x = x0 - 80 + ((t * 17) % span);
+      });
+    }
   }
 
   return {

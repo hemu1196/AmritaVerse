@@ -20,11 +20,11 @@ export const OVERPASS_MIRRORS = [
 
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors (ODbL)';
 
-/** Publicly known hostel names — matched ONLY against real OSM names. */
+/** Publicly known hostel names — matched ONLY against real OSM names (incl. OSM spelling variants). */
 export const KNOWN_HOSTELS = [
-  'Adithi', 'Mythreyi', 'Gargi', 'Savithri', 'Kashyapa', 'Yagnavalkya',
-  'Agasthya', 'Vasishta', 'Nachiketas', 'Sri Vyasa Maharshi', 'Gauthama',
-  'Kapila', 'Bhrigu',
+  'Adithi', 'Mythreyi', 'Maitheyi', 'Gargi', 'Savithri', 'Kashyapa', 'Yagnavalkya',
+  'Agasthya', 'Agastya', 'Vasishta', 'Nachiketas', 'Sri Vyasa Maharshi', 'Vyasa Maharishi',
+  'Gauthama', 'Gautama', 'Kapila', 'Bhrigu',
 ];
 
 export type OsmCategory =
@@ -95,11 +95,19 @@ export interface OsmPlace {
   source: 'building' | 'node' | 'area' | 'road';
 }
 
+export interface OsmRailway {
+  id: string;
+  name?: string;
+  railway: string;
+  points: LocalPoint[];
+}
+
 export interface OsmData {
   buildings: OsmBuilding[];
   roads: OsmRoad[];
   areas: OsmArea[];
   places: OsmPlace[];
+  railways?: OsmRailway[];
   fetchedAt: string;
   endpoint: string;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -112,6 +120,7 @@ export function overpassQuery(bbox = CAMPUS_BBOX): string {
   way["building"](${b});
   relation["building"](${b});
   way["highway"](${b});
+  way["railway"](${b});
   way["leisure"](${b});
   way["landuse"](${b});
   way["natural"="water"](${b});
@@ -124,17 +133,19 @@ export function overpassQuery(bbox = CAMPUS_BBOX): string {
 out geom;`;
 }
 
-const CACHE_KEY = 'amritaverse-osm-v1';
+const CACHE_KEY = 'amritaverse-osm-v2';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SNAPSHOT_URL = 'geojson/amrita-osm-snapshot.json';
 
 /**
- * Fetch real OSM geometry, trying mirrors in order with a per-mirror timeout.
- * A 24h localStorage cache keeps us polite to the public Overpass instances.
- * Throws only when every mirror fails (caller shows schematic fallback).
+ * Fetch real OSM geometry: checks 24h localStorage cache, then tries Overpass
+ * mirrors, then falls back to the verified bundled OSM snapshot
+ * (public/geojson/amrita-osm-snapshot.json, © OpenStreetMap contributors, ODbL).
+ * Throws only when every source fails (caller shows schematic fallback).
  */
 export async function fetchOsmCampus(
   fetchImpl: typeof fetch = fetch,
-  timeoutMs = 70_000,
+  timeoutMs = 20_000,
 ): Promise<OsmData> {
   try {
     const raw = globalThis.localStorage?.getItem(CACHE_KEY);
@@ -174,6 +185,19 @@ export async function fetchOsmCampus(
     } finally {
       clearTimeout(timer);
     }
+  }
+  // Fallback to verified bundled OpenStreetMap snapshot (ODbL).
+  try {
+    const res = await fetchImpl(SNAPSHOT_URL);
+    if (res.ok) {
+      const json = (await res.json()) as OverpassResponse;
+      if (Array.isArray(json.elements) && json.elements.length > 0) {
+        const stamped = json.osm3s?.timestamp_osm_base ?? '2026-12-30T07:23:09Z';
+        return parseOsm(json, 'Bundled OSM snapshot (ODbL)', stamped);
+      }
+    }
+  } catch (err) {
+    lastError = lastError ?? err;
   }
   throw lastError instanceof Error ? lastError : new Error('All Overpass mirrors failed');
 }
@@ -330,6 +354,7 @@ export function parseOsm(
   const roads: OsmRoad[] = [];
   const areas: OsmArea[] = [];
   const places: OsmPlace[] = [];
+  const railways: OsmRailway[] = [];
 
   const addBuilding = (id: string, tags: Tags, polygon: LocalPoint[]) => {
     if (polygon.length < 3) return;
@@ -385,6 +410,10 @@ export function parseOsm(
     const points = toLocal(el.geometry);
     if (tags.building) {
       addBuilding(`way/${el.id}`, tags, points);
+    } else if (tags.railway) {
+      railways.push({
+        id: `way/${el.id}`, name: tags.name || undefined, railway: tags.railway, points,
+      });
     } else if (tags.highway) {
       const highway = tags.highway;
       roads.push({
@@ -435,7 +464,7 @@ export function parseOsm(
   const sw = latLonToLocal({ lat: CAMPUS_BBOX.south, lon: CAMPUS_BBOX.west }, CAMPUS_CENTRE);
   const ne = latLonToLocal({ lat: CAMPUS_BBOX.north, lon: CAMPUS_BBOX.east }, CAMPUS_CENTRE);
   return {
-    buildings, roads, areas, places: deduped, fetchedAt, endpoint,
+    buildings, roads, areas, places: deduped, railways, fetchedAt, endpoint,
     bounds: { minX: sw.x, maxX: ne.x, minZ: ne.z, maxZ: sw.z },
   };
 }

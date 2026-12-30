@@ -445,25 +445,68 @@ export class CampusScene {
   }
 
   private buildFoothills() {
-    const rand = mulberry32(20261224);
-    const hillMat = new THREE.MeshStandardMaterial({ color: '#5b8560', roughness: 1, flatShading: true });
-    const hillMatFar = new THREE.MeshStandardMaterial({ color: '#6d93a8', roughness: 1, flatShading: true });
-    // Western Ghats backdrop: layered ridges west and northwest.
-    for (let i = 0; i < 16; i++) {
-      const angle = Math.PI * (0.72 + rand() * 0.62); // west through northwest to north
-      const dist = 620 + rand() * 340;
-      const x = Math.cos(angle) * dist - 60;
-      const z = Math.sin(angle) * dist * 0.72;
-      const h = 130 + rand() * 190;
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(210 + rand() * 190, h, 7), i % 3 ? hillMat : hillMatFar);
-      hill.position.set(x, h / 2 - 14, z);
-      hill.rotation.y = rand() * Math.PI;
-      this.scene.add(hill);
-    }
-    // One gentle eastern hill for balance.
-    const east = new THREE.Mesh(new THREE.ConeGeometry(300, 90, 7), hillMatFar);
-    east.position.set(760, 30, -260);
-    this.scene.add(east);
+    // Western Ghats foothill backdrop: smooth layered natural ridge rings
+    // far outside the campus bbox (replaces flat 7-sided cones).
+    const makeRidge = (
+      innerR: number, outerR: number, peakH: number, color: string,
+      phase: number, arcStart: number, arcSpan: number,
+    ) => {
+      const segs = 96;
+      const radial = 10;
+      const geo = new THREE.BufferGeometry();
+      const pos: number[] = [];
+      const cols: number[] = [];
+      const idx: number[] = [];
+      const lowCol = new THREE.Color('#689460');
+      const highCol = new THREE.Color(color);
+      const tmp = new THREE.Color();
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const a = arcStart + u * arcSpan;
+        const taper = Math.sin(u * Math.PI);
+        const ridgeNoise =
+          0.55 +
+          0.25 * Math.sin(a * 5.0 + phase) +
+          0.14 * Math.sin(a * 11.0 + phase * 1.7) +
+          0.08 * Math.cos(a * 19.0 - phase * 0.9);
+        for (let j = 0; j <= radial; j++) {
+          const v = j / radial;
+          const r = innerR + (outerR - innerR) * v;
+          const profile = Math.sin(v * Math.PI);
+          const h = Math.max(-2, taper * profile * peakH * ridgeNoise - 4);
+          pos.push(Math.cos(a) * r, h, Math.sin(a) * r);
+          tmp.copy(lowCol).lerp(highCol, Math.min(1, Math.max(0, v * 0.9 + h / (peakH * 1.2))));
+          cols.push(tmp.r, tmp.g, tmp.b);
+        }
+      }
+      const stride = radial + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radial; j++) {
+          const a = i * stride + j;
+          const b = a + 1;
+          const c = (i + 1) * stride + j;
+          const d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+      );
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    };
+
+    // Foreground forested ridges (west -> northwest -> north)
+    makeRidge(1450, 2250, 220, '#5a835e', 0.4, Math.PI * 0.58, Math.PI * 1.15);
+    // Distant misty Western Ghats peaks
+    makeRidge(1950, 2950, 390, '#7c9eb2', 2.1, Math.PI * 0.42, Math.PI * 1.48);
+    // Gentle far eastern ridge silhouette for 360° horizon balance
+    makeRidge(2100, 2950, 145, '#89a8b8', 4.0, -Math.PI * 0.32, Math.PI * 0.65);
   }
 
   private buildRoads() {
@@ -1019,10 +1062,11 @@ export class CampusScene {
     if (near) this.spawn = [near.point.x, near.point.z];
     this.player.set(this.spawn[0], EYE_HEIGHT, this.spawn[1]);
     this.placeCarOnRoad(this.spawn[0], this.spawn[1]);
-    // Frame the whole real campus (~2 km bbox) and widen shadow/fog ranges.
-    this.orbitTarget.set(0, 0, 0);
-    this.radius = 860;
-    this.polar = 0.84; // angled architectural-miniature default
+    // Frame the whole real campus (~2 km bbox) with angled architectural-miniature view
+    this.orbitTarget.set(40, 0, 20);
+    this.radius = 780;
+    this.polar = 0.86;
+    this.azimuth = 0.52;
     this.tween = null;
     (this.scene.fog as THREE.Fog).near = 1400;
     (this.scene.fog as THREE.Fog).far = 4200;

@@ -26,8 +26,8 @@ export interface LocalPoint {
   z: number; // south, metres (north = -z)
 }
 
-/** Approximate campus reference origin near Ettimadai, Coimbatore. */
-export const CAMPUS_ORIGIN: LatLon = { lat: 10.9025, lon: 76.9003 };
+/** Unified campus reference origin at Ettimadai, Coimbatore (matches OSM projection). */
+export const CAMPUS_ORIGIN: LatLon = { lat: 10.9036, lon: 76.8997 };
 
 const EARTH_RADIUS_M = 6_371_008.8;
 const DEG = Math.PI / 180;

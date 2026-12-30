@@ -118,6 +118,7 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [tourTitle, setTourTitle] = useState('Guided tour');
   const [gateWalk, setGateWalk] = useState<string | null>(null);
+  const [sceneReady, setSceneReady] = useState(0);
   const hashApplied = useRef(false);
 
   const isReal = dataStatus === 'real' && osm !== null;
@@ -194,14 +195,7 @@ export default function App() {
         setBookmarks(sceneRef.current?.bookmarks ?? []);
         const library = data.places.find((p) => /library/i.test(p.name)) ?? data.places[0];
         const hostel = data.places.find((p) => p.category === 'hostel');
-        if (library) {
-          setRouteFrom(library.id);
-          setSelected({
-            id: library.id, name: library.name, category: library.category,
-            x: library.x, z: library.z, tags: library.tags, refId: library.refId,
-          });
-          sceneRef.current?.setSelectedPoint(library.x, library.z);
-        }
+        if (library) setRouteFrom(library.id);
         if (hostel) setRouteTo(hostel.id);
         else if (data.places[1]) setRouteTo(data.places[1].id);
       })
@@ -269,6 +263,7 @@ export default function App() {
             },
           });
           sceneRef.current = scene;
+          setSceneReady((n) => n + 1);
           if (osmRef.current) {
             scene.setOsmData(osmRef.current);
             setBookmarks(scene.bookmarks);
@@ -457,9 +452,9 @@ export default function App() {
     return () => clearInterval(timer);
   }, [dataStatus, retryTick]);
 
-  // Apply a shared hash link once data/bookmarks are ready.
+  // Apply a shared hash link once data/bookmarks AND the lazy 3D scene are ready.
   useEffect(() => {
-    if (hashApplied.current || dataStatus === 'loading') return;
+    if (hashApplied.current || dataStatus === 'loading' || !sceneRef.current) return;
     const target = decodeHash(window.location.hash);
     if (!target) { hashApplied.current = true; return; }
     if (target.kind === 'place') {
@@ -470,11 +465,11 @@ export default function App() {
       if (bm) { goBookmark(bm); hashApplied.current = true; }
       else if (!isReal) hashApplied.current = true;
     } else {
-      sceneRef.current?.applyCameraHash(target.camera);
+      sceneRef.current.applyCameraHash(target.camera);
       hashApplied.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataStatus, entries, bookmarks]);
+  }, [dataStatus, entries, bookmarks, sceneReady]);
 
   const copyLink = async (hash: string, label: string) => {
     const url = `${window.location.origin}${window.location.pathname}${hash}`;
