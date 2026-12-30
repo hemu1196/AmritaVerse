@@ -131,40 +131,42 @@ export function vegetationClear(
   return true;
 }
 
-/** Bright, sunlit architectural-miniature patchwork terrain texture (no muddy darkening!). */
+/** Smooth organic sunlit meadow & Coimbatore soil texture (no pixelated grid!). */
 export function makeTerrainTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 1024;
+  c.width = 512; c.height = 512;
   const g = c.getContext('2d')!;
-  const rand = seeded(20261230);
-  // Bright airy greens & warm Coimbatore soil (multiplied lightly with ground vertex colors)
-  const palette = ['#b7d69a', '#c9d7a3', '#d4c29e', '#99c484'];
-  const cell = 16;
-  for (let y = 0; y < 1024; y += cell) {
-    for (let x = 0; x < 1024; x += cell) {
-      g.fillStyle = palette[terrainPatch(x * 2.2, y * 2.2)];
-      g.fillRect(x, y, cell, cell);
+  const rand = seeded(20261231);
+  // Warm lush tropical meadow base
+  g.fillStyle = '#a4c772';
+  g.fillRect(0, 0, 512, 512);
+  // Soft layered radial gradients blending lime-green, olive & warm ochre soil
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const r = 18 + rand() * 68;
+    const roll = rand();
+    const grad = g.createRadialGradient(x, y, 2, x, y, r);
+    if (roll < 0.36) {
+      grad.addColorStop(0, 'rgba(130, 178, 86, 0.28)'); // lush olive green
+    } else if (roll < 0.68) {
+      grad.addColorStop(0, 'rgba(168, 198, 102, 0.24)'); // sunlit meadow
+    } else {
+      grad.addColorStop(0, 'rgba(198, 168, 114, 0.26)'); // warm dry Coimbatore soil
     }
-  }
-  for (let i = 0; i < 2200; i++) {
-    const x = rand() * 1024;
-    const y = rand() * 1024;
-    const r = 10 + rand() * 54;
-    const grad = g.createRadialGradient(x, y, 1, x, y, r);
-    const dry = rand() > 0.52;
-    grad.addColorStop(0, dry ? 'rgba(216,196,148,0.28)' : 'rgba(128,180,104,0.26)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grad;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
-  for (let i = 0; i < 20000; i++) {
-    const v = 135 + Math.floor(rand() * 75);
-    g.fillStyle = `rgba(${Math.round(v * 0.72)},${v},${Math.round(v * 0.62)},0.28)`;
-    g.fillRect(rand() * 1024, rand() * 1024, 2, 3);
+  // Fine subtle grass grain
+  for (let i = 0; i < 12000; i++) {
+    const light = rand() > 0.5;
+    g.fillStyle = light ? 'rgba(218,236,164,0.16)' : 'rgba(84,122,58,0.15)';
+    g.fillRect(rand() * 512, rand() * 512, 2, 2);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 8);
+  tex.repeat.set(6, 6);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
@@ -322,13 +324,15 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
       'ab2', 'ab3', 'ab4', 'asb', 'cir', 'library', 'hostel', 'academic', 'guest-house',
     ].includes(kind);
 
-    // 1. Exact per-edge parapet walls (zero overhang on concave footprints!)
+    // 1. Exact per-edge parapet walls (terracotta trim on AB-3/hostels/canteen, crisp cream elsewhere)
     for (const e of edges) {
-      const ph = isMajor ? 0.9 : 0.55;
+      const ph = isMajor ? 0.95 : 0.55;
+      const matList = kind === 'ab3' || kind === 'hostel' || kind === 'ab2' || kind === 'canteen'
+        ? bandMats : parapetMats;
       push(
-        parapetMats,
+        matList,
         e.mid.x + e.nx * 0.1, h + ph / 2, e.mid.z + e.nz * 0.1,
-        e.rotY, e.length + 0.35, ph, 0.42,
+        e.rotY, e.length + 0.35, ph, 0.45,
       );
       stats.parapets++;
     }
@@ -499,22 +503,76 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
         detail.add(cap);
       }
     } else if ((kind === 'auditorium' || kind === 'amriteshwari') && entrance) {
-      // Vaulted terracotta barrel roof along the building's true long axis
+      // Ribbed bright silver-white barrel roof framed by terracotta gable eaves (REF-04)
       const edgesSorted = [...edges].sort((a, b2) => b2.length - a.length);
       const mainEdge = edgesSorted[0];
       const wLen = mainEdge.length;
       const dSpan = Math.max(12, Math.min(38, area / Math.max(12, wLen)));
+      const roofCol = kind === 'auditorium' ? M.steel : M.terracotta;
       const barrel = new THREE.Mesh(
-        new THREE.CylinderGeometry(dSpan * 0.46, dSpan * 0.46, wLen * 0.9, 24, 1, false, 0, Math.PI),
-        M.terracotta,
+        new THREE.CylinderGeometry(dSpan * 0.46, dSpan * 0.46, wLen * 0.88, 28, 1, false, 0, Math.PI),
+        roofCol,
       );
       barrel.rotation.order = 'YXZ';
       barrel.rotation.y = mainEdge.rotY;
       barrel.rotation.z = Math.PI / 2;
       barrel.scale.set(0.32, 1, 1);
-      barrel.position.set(anchor.point.x, h + 0.15, anchor.point.z);
+      barrel.position.set(anchor.point.x, h + 0.25, anchor.point.z);
       barrel.castShadow = true;
       detail.add(barrel);
+      // Terracotta fascia eaves along both long sides
+      for (const side of [-1, 1]) {
+        const ex = anchor.point.x + mainEdge.nx * side * (dSpan * 0.44);
+        const ez = anchor.point.z + mainEdge.nz * side * (dSpan * 0.44);
+        addBox(detail, 2.2, 0.55, wLen * 0.94, M.terracotta, ex, h + 0.45, ez, mainEdge.rotY + Math.PI / 2);
+      }
+    } else if (kind === 'cir' && anchor.clearance >= 8) {
+      // CIR grand central glazed skylight atrium (REF-04)
+      const rot = entrance?.rotY ?? 0;
+      const sw = Math.min(26, anchor.clearance * 1.15);
+      const sd = Math.min(14, anchor.clearance * 0.72);
+      addBox(detail, sw + 1.4, 0.9, sd + 1.4, M.white, anchor.point.x, h + 0.45, anchor.point.z, rot);
+      const sky = new THREE.Mesh(
+        new THREE.BoxGeometry(sw, 0.45, sd),
+        new THREE.MeshStandardMaterial({ color: '#6ba5cc', roughness: 0.16, metalness: 0.48 }),
+      );
+      sky.position.set(anchor.point.x, h + 1.05, anchor.point.z);
+      sky.rotation.y = rot;
+      detail.add(sky);
+      for (let m = -2; m <= 2; m++) {
+        addBox(detail, 0.35, 0.55, sd + 0.2, M.white,
+          anchor.point.x + Math.cos(rot) * (m * sw * 0.2), h + 1.12, anchor.point.z - Math.sin(rot) * (m * sw * 0.2), rot);
+      }
+    } else if (kind === 'hostel' && area >= 2200 && anchor.clearance >= 14) {
+      // Inner courtyard visual relief for large outer-envelope hostels (approx, REF-01/REF-02)
+      const rot = entrance?.rotY ?? 0;
+      const cw = Math.min(anchor.clearance * 1.05, 34);
+      const cd = Math.min(anchor.clearance * 0.85, 28);
+      // Courtyard recessed wall frame + lush green lawn inside
+      addBox(detail, cw + 1.8, 0.55, cd + 1.8, M.white, anchor.point.x, h + 0.22, anchor.point.z, rot, false);
+      const lawn = addBox(
+        detail, cw - 0.8, 0.3, cd - 0.8,
+        new THREE.MeshStandardMaterial({ color: '#6ca856', roughness: 0.98 }),
+        anchor.point.x, h + 0.42, anchor.point.z, rot, false,
+      );
+      lawn.receiveShadow = true;
+      // Subtle courtyard walkways dividing into 4 neat beds + tiny accent shrubs
+      addBox(detail, cw - 0.8, 0.34, 1.8, M.paving, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
+      addBox(detail, 1.8, 0.34, cd - 0.8, M.paving, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const tree = new THREE.Mesh(
+          new THREE.SphereGeometry(1.75, 8, 6),
+          new THREE.MeshStandardMaterial({ color: '#4d8a42', roughness: 0.9 }),
+        );
+        const dx = sx * (cw * 0.24), dz = sz * (cd * 0.24);
+        tree.position.set(
+          anchor.point.x + dx * Math.cos(rot) + dz * Math.sin(rot),
+          h + 1.9,
+          anchor.point.z - dx * Math.sin(rot) + dz * Math.cos(rot),
+        );
+        tree.castShadow = true;
+        detail.add(tree);
+      }
     } else if (kind === 'canteen') {
       // Terracotta pitched pavilion cap inside roof
       const rCap = new THREE.Mesh(new THREE.ConeGeometry(Math.min(14, Math.max(6, anchor.clearance * 1.1)), 3.2, 4), M.terracotta);
@@ -544,19 +602,17 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     }
 
     // 6. Tilted rooftop PV solar arrays — STRICTLY INSIDE the real polygon!
-    if (isAcademicOrHostel && area >= 800 && kind !== 'library') {
+    if (isAcademicOrHostel && area >= 800 && kind !== 'library' && kind !== 'cir' && !(kind === 'hostel' && area >= 2200)) {
       const rot = entrance?.rotY ?? 0;
-      const spacingU = kind === 'ab3' ? 6.6 : 8.2;
-      const spacingV = kind === 'ab3' ? 4.8 : 6.4;
-      const edgeMargin = 4.6;
+      const spacingU = kind === 'ab3' ? 5.6 : 7.8;
+      const spacingV = kind === 'ab3' ? 3.8 : 5.8;
+      const edgeMargin = kind === 'ab3' ? 4.2 : 4.6;
       const pts = interiorGridPoints(b.polygon, spacingU, spacingV, edgeMargin, rot);
-      const maxPanels = kind === 'ab3' ? 72 : kind === 'ab2' ? 54 : 28;
+      const maxPanels = kind === 'ab3' ? 96 : kind === 'ab2' ? 60 : 32;
       let count = 0;
       for (const p of pts) {
         if (count >= maxPanels) break;
-        // Skip bulkhead area
         if (Math.hypot(p.x - anchor.point.x, p.z - anchor.point.z) < 5.5) continue;
-        // Face south (approx Coimbatore optimal tilt)
         push(solarMats, p.x, h + 0.95, p.z, 0, 1, 1, 1, 0.34);
         count++;
       }

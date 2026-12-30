@@ -12,7 +12,7 @@ const MAT = {
   cream: new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.92 }),
   peach: new THREE.MeshStandardMaterial({ color: '#d98d63', roughness: 0.9 }),
   terracotta: new THREE.MeshStandardMaterial({ color: '#c45b3e', roughness: 0.92 }),
-  infield: new THREE.MeshStandardMaterial({ color: '#61a550', roughness: 0.98 }),
+  infield: new THREE.MeshStandardMaterial({ color: '#a8b074', roughness: 0.98 }), // sunlit warm sandy-olive infield (REF-05)
   courtBlue: new THREE.MeshStandardMaterial({ color: '#2b61a4', roughness: 0.86 }),
   courtGreen: new THREE.MeshStandardMaterial({ color: '#31845f', roughness: 0.86 }),
   courtRed: new THREE.MeshStandardMaterial({ color: '#ad4f3c', roughness: 0.88 }),
@@ -256,6 +256,18 @@ function swimmingPools(g: THREE.Group, data: OsmData) {
       const z = -pd / 2 + ((i + 0.5) * pd) / lanes;
       pool.add(box(0.75, 0.52, 0.75, MAT.white, -pw / 2 - 0.9, 0.34, z));
     }
+    // White-and-maroon covered spectator/changing pavilion beside the pool (REF-03 / REF-09)
+    const pav = new THREE.Group();
+    pav.position.set(0, 0, -pd / 2 - 4.8);
+    pav.add(box(pw * 0.76, 3.6, 5.2, MAT.white, 0, 1.8, 0));
+    const maroonMat = new THREE.MeshStandardMaterial({ color: '#7a1c32', roughness: 0.7 });
+    pav.add(box(pw * 0.78, 0.55, 6.4, maroonMat, 0, 3.85, 0.5));
+    for (let c = -3; c <= 3; c++) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.6, 8), MAT.white);
+      post.position.set(c * (pw * 0.11), 1.8, 3.0);
+      pav.add(post);
+    }
+    pool.add(pav);
     g.add(pool);
   }
 }

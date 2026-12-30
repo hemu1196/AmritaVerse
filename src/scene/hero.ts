@@ -22,6 +22,7 @@ import {
 } from '../gis/osm';
 import { isAcademicBlockOne } from '../data/confidence';
 import { AB1, letteringRuns } from '../data/ab1';
+import { interiorGridPoints, polygonEdges } from './polyGeom';
 
 export interface Bookmark {
   id: 'ab1-front' | 'ab1-oblique' | 'palm-avenue';
@@ -527,9 +528,7 @@ function nataraja(): THREE.Group {
   sash.rotation.z = -0.7;
   fig.add(sash);
   g.add(fig);
-  const label = labelSprite('Natarajar statue (OSM verified spot)', 34);
-  label.position.y = baseY + 8.6;
-  g.add(label);
+  // No duplicate 3D label here — the real OSM directory pill already labels Natarajar statue.
   return g;
 }
 
@@ -612,91 +611,116 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
 
   if (ab1) {
     const c = ab1.centroid;
-    let axis = { x: 1, z: 0 };
-    let best = 0;
-    for (let i = 0; i < ab1.polygon.length; i++) {
-      const a = ab1.polygon[i];
-      const b = ab1.polygon[(i + 1) % ab1.polygon.length];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len > best) {
-        best = len;
-        axis = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
-      }
-    }
-    let front = { x: -axis.z, z: axis.x };
+    const realSaraswati = data.places.find((p) => /saraswati/i.test(p.name));
     const nearRoad = nearestRoadPoint(c, data.roads, true);
-    if (nearRoad) {
-      const toRoad = { x: nearRoad.point.x - c.x, z: nearRoad.point.z - c.z };
-      if (toRoad.x * front.x + toRoad.z * front.z < 0) front = { x: -front.x, z: -front.z };
+    // Align AB-1's ceremonial front toward Saraswati Statue (exact OSM node/10845289548) or nearest road
+    let front = { x: 0, z: 1 };
+    if (realSaraswati) {
+      const dx = realSaraswati.x - c.x;
+      const dz = realSaraswati.z - c.z;
+      const len = Math.hypot(dx, dz) || 1;
+      front = { x: dx / len, z: dz / len };
+    } else if (nearRoad) {
+      const dx = nearRoad.point.x - c.x;
+      const dz = nearRoad.point.z - c.z;
+      const len = Math.hypot(dx, dz) || 1;
+      front = { x: dx / len, z: dz / len };
     }
-    const proj = ab1.polygon.map((p) => ({
-      u: (p.x - c.x) * axis.x + (p.z - c.z) * axis.z,
-      v: (p.x - c.x) * front.x + (p.z - c.z) * front.z,
-    }));
-    const W = Math.max(44, Math.max(...proj.map((p) => p.u)) - Math.min(...proj.map((p) => p.u)));
-    const D = Math.max(22, Math.max(...proj.map((p) => p.v)) - Math.min(...proj.map((p) => p.v)));
-    // Photo proportions: centre ~3 tall floors + roof; wings 4 storeys.
-    const H = THREE.MathUtils.clamp(ab1.height || 17, 15, 21);
-    const wingH = H * 0.82;
-    const centreW = W * 0.34;
-    const wingW = W * 0.33;
-    const frontZ = D * 0.5;
+    const axis = { x: front.z, z: -front.x };
+    const frontAz = Math.atan2(front.x, front.z);
+    const wingH = THREE.MathUtils.clamp(ab1.height || 14.2, 13.0, 15.5);
+    const H = wingH + 2.6;
+    const centreW = 24;
+    const centreD = 22;
 
+    // 1. TRUE 25-vertex OSM multi-wing polygon base (eliminates boxy red pyramid covering wings!)
+    const polyGroup = new THREE.Group();
+    polyGroup.userData.buildingId = ab1.id;
+    const shape = new THREE.Shape(ab1.polygon.map((p) => new THREE.Vector2(p.x, -p.z)));
+    const wingGeo = new THREE.ExtrudeGeometry(shape, { depth: wingH, bevelEnabled: false });
+    wingGeo.rotateX(-Math.PI / 2);
+    // Fix world-space UVs for crisp window rhythm on every wing edge
+    const uvAttr = wingGeo.attributes.uv as THREE.BufferAttribute;
+    const posAttr = wingGeo.attributes.position as THREE.BufferAttribute;
+    const normAttr = wingGeo.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i < posAttr.count; i++) {
+      const ny = Math.abs(normAttr.getY(i));
+      const px = posAttr.getX(i), py = posAttr.getY(i), pz = posAttr.getZ(i);
+      if (ny > 0.7) uvAttr.setXY(i, px / 18, pz / 18);
+      else uvAttr.setXY(i, (px + pz) / 14, py / wingH);
+    }
+    const wingWallMat = new THREE.MeshStandardMaterial({ map: wingTexture(true), roughness: 0.88 });
+    const wingRoofMat = new THREE.MeshStandardMaterial({ color: '#d4cfc4', roughness: 0.92 });
+    const wingMesh = new THREE.Mesh(wingGeo, [wingRoofMat, wingWallMat]);
+    wingMesh.castShadow = true;
+    wingMesh.receiveShadow = true;
+    polyGroup.add(wingMesh);
+
+    // Crisp terracotta perimeter hipped-eave border + white parapet around EVERY real wing edge (REF-05!)
+    const abEdges = polygonEdges(ab1.polygon);
+    const eaveMat = roofMat();
+    const wingSolarMat = new THREE.MeshStandardMaterial({ color: '#1b3556', roughness: 0.22, metalness: 0.58 });
+    for (const e of abEdges) {
+      // Terracotta cornice roof band sloping gently along wing perimeter
+      const band = box(e.length + 1.2, 0.72, 2.6, eaveMat, e.mid.x - e.nx * 0.9, wingH + 0.36, e.mid.z - e.nz * 0.9);
+      band.rotation.y = e.rotY;
+      polyGroup.add(band);
+      // White parapet rim
+      const para = box(e.length + 0.5, 0.95, 0.45, MAT.white, e.mid.x + e.nx * 0.1, wingH + 0.48, e.mid.z + e.nz * 0.1);
+      para.rotation.y = e.rotY;
+      polyGroup.add(para);
+      // Subtle floor bands along long wing facades
+      if (e.length >= 6) {
+        for (let fl = 1; fl <= 3; fl++) {
+          const fb = box(e.length + 0.2, 0.32, 0.3, MAT.peach, e.mid.x + e.nx * 0.12, (wingH / 4) * fl, e.mid.z + e.nz * 0.12);
+          fb.rotation.y = e.rotY;
+          polyGroup.add(fb);
+        }
+      }
+    }
+    // Neat solar panel banks strictly inside AB 1's multi-wing roof footprint
+    // (skip central white gabled portico zone so nothing sits on the white front block)
+    const portOriginX = c.x + front.x * 16.5;
+    const portOriginZ = c.z + front.z * 16.5;
+    const abSolarPts = interiorGridPoints(ab1.polygon, 6.2, 4.4, 4.8, frontAz)
+      .filter((p) => Math.hypot(p.x - portOriginX, p.z - portOriginZ) > 17);
+    if (abSolarPts.length) {
+      const spMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(4.4, 0.14, 2.3), wingSolarMat, abSolarPts.length);
+      const sm4 = new THREE.Matrix4();
+      const sq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, 0, 0));
+      abSolarPts.forEach((p, idx) => {
+        sm4.compose(new THREE.Vector3(p.x, wingH + 0.95, p.z), sq, new THREE.Vector3(1, 1, 1));
+        spMesh.setMatrixAt(idx, sm4);
+      });
+      spMesh.castShadow = true;
+      polyGroup.add(spMesh);
+    }
+    hero.add(polyGroup);
+
+    // 2. Iconic SOUTH-facing white central gabled entrance block + portico
+    // Positioned cleanly on the south-facing centre wing pointing straight at Saraswati Statue
     const model = new THREE.Group();
-    model.position.set(c.x, 0, c.z);
-    model.rotation.y = Math.atan2(front.x, front.z);
+    model.position.set(portOriginX, 0, portOriginZ);
+    model.rotation.y = frontAz;
     model.userData.buildingId = ab1.id;
-
-    // ---------- Wings (R03): cream/peach, 4 storeys, peach parapet.
-    for (const side of [-1, 1]) {
-      const x = side * (centreW / 2 + wingW / 2);
-      const wingMat = new THREE.MeshStandardMaterial({
-        map: wingTexture(side < 0), roughness: 0.9,
-      });
-      const wingSide = new THREE.MeshStandardMaterial({
-        map: wingTexture(side > 0), roughness: 0.9,
-      });
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, D * 0.88), [
-        wingSide, wingSide, MAT.trim, MAT.trim, wingMat, wingMat,
-      ]);
-      wing.position.set(x, wingH / 2, -D * 0.03);
-      wing.castShadow = true;
-      wing.receiveShadow = true;
-      model.add(wing);
-      // Peach parapet band + recessed flat tiled deck (keeps central white gable & finials proud!)
-      model.add(box(wingW + 0.6, 0.85, D * 0.84 + 0.6, MAT.peach, x, wingH + 0.42, -D * 0.04));
-      const cap = hipRoof(wingW * 0.92, D * 0.72, 1.35);
-      cap.position.set(x, wingH + 0.85 + 0.67, -D * 0.04);
-      model.add(cap);
-      // Covered passage at wing ground floor (R05).
-      const canopy = box(wingW * 0.92, 0.26, 3.2, roofMat(), x, 3.9, frontZ - D * 0.03 + 1.4);
-      canopy.rotation.x = 0.15;
-      model.add(canopy);
-      for (let i = 0; i < 5; i++) {
-        model.add(cyl(0.13, 0.16, 3.7, MAT.white,
-          x - wingW * 0.4 + (i * wingW * 0.8) / 4, 1.85, frontZ - D * 0.03 + 2.8, 8));
-      }
-      // Tall WHITE side-bay columns flanking the centre (R02/R03).
-      for (let i = 0; i < AB1.sideBayColumnsPerSide; i++) {
-        const col = column(wingH * 0.98, 0.52, MAT.white);
-        col.position.set(
-          side * (centreW / 2 + 1.6 + i * 2.6), 0, frontZ + 1.2,
-        );
-        model.add(col);
-      }
-      // Side-bay balustrade at first-floor level.
-      const bal = balustrade(wingW * 0.55);
-      bal.position.set(x, wingH * 0.52, frontZ - D * 0.03 + 0.4);
-      model.add(bal);
-    }
+    const frontZ = centreD * 0.5;
+    const W = centreW * 2.8;
 
     // ---------- Centre white volume.
-    model.add(box(centreW, H, D * 0.96, MAT.white, 0, H / 2, 0));
+    model.add(box(centreW, H, centreD, MAT.white, 0, H / 2, 0));
+    // Tall WHITE side-bay columns flanking the centre (R02/R03).
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < AB1.sideBayColumnsPerSide; i++) {
+        const col = column(wingH * 0.98, 0.5, MAT.white);
+        col.position.set(side * (centreW / 2 + 1.4 + i * 2.5), 0, frontZ + 0.6);
+        model.add(col);
+      }
+    }
     // Ground floor: dark glazed recess behind the portico (R02).
-    model.add(box(centreW * 0.94, 6.0, 0.5, MAT.glassDark, 0, 3.0, frontZ - 0.4));
+    model.add(box(centreW * 0.94, 6.0, 0.5, MAT.glassDark, 0, 3.0, frontZ - 0.35));
     for (let i = 0; i < 7; i++) {
       model.add(box(0.28, 6.0, 0.2, MAT.wood,
-        -centreW * 0.42 + (i * centreW * 0.84) / 6, 3.0, frontZ - 0.1));
+        -centreW * 0.42 + (i * centreW * 0.84) / 6, 3.0, frontZ - 0.05));
     }
     // Floor 2: wide wood window + baluster balconies both sides (R02).
     const woodWin = new THREE.Mesh(
@@ -729,33 +753,33 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
       model.add(box(0.9, H * 0.3, 0.7, MAT.white, side * centreW * 0.45, H * 0.845, frontZ + 0.2));
     }
     // Deep white eave fascia under the roof.
-    model.add(box(centreW + 2.6, 0.7, D * 0.96 + 2.6, MAT.white, 0, H + 0.35, 0));
+    model.add(box(centreW + 2.6, 0.7, centreD + 2.6, MAT.white, 0, H + 0.35, 0));
 
     // ---------- Red-orange tiled hip roof + white gable + 7 finials.
-    const roofH = H * 0.3;
-    const mainRoof = hipRoof(centreW + 2.2, D * 0.96 + 2.2, roofH);
+    const roofH = H * 0.32;
+    const mainRoof = hipRoof(centreW + 2.2, centreD + 2.2, roofH);
     mainRoof.position.set(0, H + 0.7 + roofH / 2, 0);
     model.add(mainRoof);
     // White triangular centre gable on the front slope (R02/R03).
     const gableShape = new THREE.Shape();
-    const gw = centreW * 0.17;
+    const gw = centreW * 0.2;
     gableShape.moveTo(-gw, 0);
     gableShape.lineTo(gw, 0);
-    gableShape.lineTo(0, roofH * 0.52);
+    gableShape.lineTo(0, roofH * 0.56);
     gableShape.closePath();
     const gable = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(gableShape, { depth: 0.8, bevelEnabled: false }),
+      new THREE.ExtrudeGeometry(gableShape, { depth: 0.9, bevelEnabled: false }),
       MAT.white,
     );
-    gable.position.set(0, H + 0.75, frontZ - D * 0.18);
+    gable.position.set(0, H + 0.72, frontZ - 3.6);
     gable.castShadow = true;
     model.add(gable);
-    const gableTrim = box(gw * 2 + 0.8, 0.35, 1.0, MAT.white, 0, H + 0.8, frontZ - D * 0.18 + 0.4);
+    const gableTrim = box(gw * 2 + 0.9, 0.35, 1.1, MAT.white, 0, H + 0.78, frontZ - 3.2);
     model.add(gableTrim);
     // 7 dark bronze finials along the ridge.
     for (let i = 0; i < AB1.ridgeFinials; i++) {
-      const fx = (i / (AB1.ridgeFinials - 1) - 0.5) * centreW * 0.92;
-      const ridgeY = H + 0.7 + roofH - Math.abs(i / (AB1.ridgeFinials - 1) - 0.5) * roofH * 0.55;
+      const fx = (i / (AB1.ridgeFinials - 1) - 0.5) * centreW * 0.86;
+      const ridgeY = H + 0.7 + roofH - Math.abs(i / (AB1.ridgeFinials - 1) - 0.5) * roofH * 0.52;
       model.add(finial(fx, ridgeY - 0.25, 0, 1.05));
     }
 
@@ -802,7 +826,6 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
 
     // ---------- Statue, curved planter, fountain (R02/R03).
     // Snap to exact real OSM node for Saraswati Statue when available!
-    const realSaraswati = data.places.find((p) => /saraswati/i.test(p.name));
     const roadDist = nearRoad?.dist ?? 70;
     const statueDist = THREE.MathUtils.clamp(roadDist * 0.55, frontZ + 16, frontZ + 34);
     const fx = realSaraswati ? realSaraswati.x : c.x + front.x * statueDist;
@@ -1029,33 +1052,32 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     hero.add(royalPalms(palmSpots));
     avenuePoint = bestAvenue ?? { x: fx + front.x * 90, z: fz + front.z * 90 };
 
-    const frontAz = Math.atan2(front.x, front.z);
+    // Remove duplicate `const frontAz` declaration below (already computed above)
     bookmarks.push(
       {
         id: 'ab1-front', label: 'AB1 Front (R02)',
         target: { x: c.x, z: c.z }, azimuth: frontAz, polar: 1.22,
-        radius: Math.max(105, W * 1.15),
+        radius: Math.max(96, W * 1.55),
         caption:
-          'AB I front (R02): AMRITA VISHWA VIDYAPEETHAM fascia, dark grouped ' +
-          'columns, white statue on lotus planter, red tiled roof with finials.',
+          'AB I front: true 25-vertex multi-wing footprint, AMRITA VISHWA VIDYAPEETHAM fascia, ' +
+          'dark grouped columns, Saraswati statue on lotus fountain.',
         photo: 'reference/R02_AB1_front.jpg',
       },
       {
         id: 'ab1-oblique', label: 'AB1 Oblique (R03)',
-        target: { x: c.x, z: c.z }, azimuth: frontAz + 0.78, polar: 1.05,
-        radius: Math.max(140, W * 1.45),
+        target: { x: c.x, z: c.z }, azimuth: frontAz + 0.72, polar: 0.96,
+        radius: Math.max(135, W * 2.0),
         caption:
-          'AB I oblique (R03): cream/peach 4-storey wings, fountain court, ' +
-          'hedged gardens, mountain behind.',
+          'AB I oblique: 6-wing diagonal footprint, terracotta eaves, solar panels, ' +
+          'fountain court and palm avenue.',
         photo: 'reference/R03_AB1_oblique.jpg',
       },
       {
         id: 'palm-avenue', label: 'Palm Avenue (R04)',
-        target: { x: fx, z: fz }, azimuth: frontAz, polar: 1.34,
-        radius: 150,
+        target: { x: fx, z: fz }, azimuth: frontAz, polar: 1.32,
+        radius: 120,
         caption:
-          'Palm avenue (R04): royal palms, clipped hedges, black-and-white ' +
-          'kerbs, wet asphalt leading to AB I.',
+          'Palm avenue: royal palms, clipped hedges, subtle arrival plaza leading to AB I.',
         photo: 'reference/R04_palm_avenue.jpg',
       },
     );

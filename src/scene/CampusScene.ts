@@ -1542,6 +1542,14 @@ export class CampusScene {
     }
     this.structureLayer?.update(t, this.radius);
     this.renderer.render(this.scene, this.activeCamera());
+    (window as unknown as Record<string, unknown>).__amritaverseMetrics = {
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      fps: this.fps,
+      structure: this.structureLayer?.stats ?? null,
+    };
   };
 
   private updateAerial(dt: number) {
