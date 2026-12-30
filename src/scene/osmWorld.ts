@@ -600,8 +600,8 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     if (!clearOfBuildings(x, z) || !clearOfRoads(x, z) || !clearOfSportsAndWater(x, z)) continue;
     treePositions.push({ x, z, s: 0.72 + rand() * 1.15 });
   }
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 3.6, 6);
-  const canopyGeo = new THREE.SphereGeometry(2.65, 10, 8);
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 3.6, isSmall ? 5 : 6);
+  const canopyGeo = new THREE.SphereGeometry(2.65, isSmall ? 7 : 8, isSmall ? 5 : 6);
   const trunks = new THREE.InstancedMesh(
     trunkGeo, new THREE.MeshStandardMaterial({ color: '#7a593d', roughness: 0.96 }), treePositions.length,
   );
@@ -657,7 +657,7 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     color.setHSL(0.25 + (i % 6) * 0.012, 0.48, 0.31 + (i % 4) * 0.035);
     shrubs.setColorAt(i, color);
   });
-  shrubs.castShadow = true;
+  shrubs.castShadow = false;
   treesGroup.add(shrubs);
   const palmPositions = treePositions.filter((_, i) => i % 5 === 0);
   const palmTrunks = new THREE.InstancedMesh(
@@ -741,22 +741,27 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   }
   group.add(treesGroup);
 
-  // ---- lamps along drivable roads, instanced.
+  // ---- lamps along drivable roads, instanced (keep spawn + junctions unobstructed!).
   const lampPoints: LocalPoint[] = [];
+  const spawnClear = { x: 0, z: 0 };
   for (const road of data.roads) {
     if (!road.drivable || road.width < 5) continue;
     let carry = rand() * 30;
-    for (let i = 0; i < road.points.length - 1 && lampPoints.length < 260; i++) {
+    for (let i = 0; i < road.points.length - 1 && lampPoints.length < 220; i++) {
       const a = road.points[i];
       const b = road.points[i + 1];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      for (let d = carry; d < len; d += 48) {
+      for (let d = carry; d < len; d += 52) {
+        if (d < 4 || d > len - 4) continue;
         const t = d / (len || 1);
-        const nx = (-(b.z - a.z) / (len || 1)) * (road.width / 2 + 2.2);
-        const nz = ((b.x - a.x) / (len || 1)) * (road.width / 2 + 2.2);
-        lampPoints.push({ x: a.x + (b.x - a.x) * t + nx, z: a.z + (b.z - a.z) * t + nz });
+        const nx = (-(b.z - a.z) / (len || 1)) * (road.width / 2 + 2.4);
+        const nz = ((b.x - a.x) / (len || 1)) * (road.width / 2 + 2.4);
+        const lx = a.x + (b.x - a.x) * t + nx;
+        const lz = a.z + (b.z - a.z) * t + nz;
+        if (Math.hypot(lx - spawnClear.x, lz - spawnClear.z) < 22) continue;
+        lampPoints.push({ x: lx, z: lz });
       }
-      carry = (carry + len) % 48;
+      carry = (carry + len) % 52;
     }
   }
   const lampMaterial = new THREE.MeshStandardMaterial({

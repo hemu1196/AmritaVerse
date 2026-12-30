@@ -1057,9 +1057,24 @@ export class CampusScene {
       this.scene.remove(this.highlight);
       this.highlight = null;
     }
-    // Spawn on the drivable road nearest the campus centre.
+    // Spawn on the drivable road nearest the campus centre, facing cleanly down the road tangent.
     const near = nearestRoadPoint({ x: 0, z: 0 }, data.roads, true);
-    if (near) this.spawn = [near.point.x, near.point.z];
+    if (near) {
+      this.spawn = [near.point.x, near.point.z];
+      const pts = near.road.points;
+      if (pts.length >= 2) {
+        let bestIdx = 0, bestD = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) / 2;
+          const mz = (pts[i].z + pts[i + 1].z) / 2;
+          const d = Math.hypot(mx - near.point.x, mz - near.point.z);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        const dx = pts[bestIdx + 1].x - pts[bestIdx].x;
+        const dz = pts[bestIdx + 1].z - pts[bestIdx].z;
+        this.yaw = Math.atan2(-dx, -dz);
+      }
+    }
     this.player.set(this.spawn[0], EYE_HEIGHT, this.spawn[1]);
     this.placeCarOnRoad(this.spawn[0], this.spawn[1]);
     // Frame the whole real campus (~2 km bbox) with angled architectural-miniature view

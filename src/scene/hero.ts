@@ -118,9 +118,15 @@ function roofTileTexture(): THREE.CanvasTexture {
   tex.anisotropy = 8;
   return tex;
 }
-const roofMat = () => new THREE.MeshStandardMaterial({
-  map: roofTileTexture(), roughness: 0.88, flatShading: true,
-});
+let _cachedRoofMat: THREE.MeshStandardMaterial | null = null;
+const roofMat = () => {
+  if (!_cachedRoofMat) {
+    _cachedRoofMat = new THREE.MeshStandardMaterial({
+      map: roofTileTexture(), roughness: 0.88, flatShading: true,
+    });
+  }
+  return _cachedRoofMat;
+};
 
 /** Hip roof: 4-sided cone scaled to rectangle (ridge runs along X). */
 function hipRoof(w: number, d: number, h: number): THREE.Mesh {
@@ -656,28 +662,41 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     wingMesh.receiveShadow = true;
     polyGroup.add(wingMesh);
 
-    // Crisp terracotta perimeter hipped-eave border + white parapet around EVERY real wing edge (REF-05!)
+    // Crisp terracotta perimeter hipped-eave border + white parapet + floor bands (INSTANCED: 3 draw calls!)
     const abEdges = polygonEdges(ab1.polygon);
     const eaveMat = roofMat();
     const wingSolarMat = new THREE.MeshStandardMaterial({ color: '#1b3556', roughness: 0.22, metalness: 0.58 });
+    const eaveArr: THREE.Matrix4[] = [];
+    const paraArr: THREE.Matrix4[] = [];
+    const bandArr: THREE.Matrix4[] = [];
+    const em = new THREE.Matrix4();
+    const eq = new THREE.Quaternion();
+    const ee = new THREE.Euler();
+    const pushM = (arr: THREE.Matrix4[], x: number, y: number, z: number, ry: number, sx: number, sy: number, sz: number) => {
+      ee.set(0, ry, 0); eq.setFromEuler(ee);
+      em.compose(new THREE.Vector3(x, y, z), eq, new THREE.Vector3(sx, sy, sz));
+      arr.push(em.clone());
+    };
     for (const e of abEdges) {
-      // Terracotta cornice roof band sloping gently along wing perimeter
-      const band = box(e.length + 1.2, 0.72, 2.6, eaveMat, e.mid.x - e.nx * 0.9, wingH + 0.36, e.mid.z - e.nz * 0.9);
-      band.rotation.y = e.rotY;
-      polyGroup.add(band);
-      // White parapet rim
-      const para = box(e.length + 0.5, 0.95, 0.45, MAT.white, e.mid.x + e.nx * 0.1, wingH + 0.48, e.mid.z + e.nz * 0.1);
-      para.rotation.y = e.rotY;
-      polyGroup.add(para);
-      // Subtle floor bands along long wing facades
+      pushM(eaveArr, e.mid.x - e.nx * 0.9, wingH + 0.36, e.mid.z - e.nz * 0.9, e.rotY, e.length + 1.2, 0.72, 2.6);
+      pushM(paraArr, e.mid.x + e.nx * 0.1, wingH + 0.48, e.mid.z + e.nz * 0.1, e.rotY, e.length + 0.5, 0.95, 0.45);
       if (e.length >= 6) {
         for (let fl = 1; fl <= 3; fl++) {
-          const fb = box(e.length + 0.2, 0.32, 0.3, MAT.peach, e.mid.x + e.nx * 0.12, (wingH / 4) * fl, e.mid.z + e.nz * 0.12);
-          fb.rotation.y = e.rotY;
-          polyGroup.add(fb);
+          pushM(bandArr, e.mid.x + e.nx * 0.12, (wingH / 4) * fl, e.mid.z + e.nz * 0.12, e.rotY, e.length + 0.2, 0.32, 0.3);
         }
       }
     }
+    const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+    const makeAbInst = (mat: THREE.Material, arr: THREE.Matrix4[], cast: boolean) => {
+      if (!arr.length) return;
+      const im = new THREE.InstancedMesh(unitGeo, mat, arr.length);
+      arr.forEach((mm, idx) => im.setMatrixAt(idx, mm));
+      im.castShadow = cast; im.receiveShadow = true;
+      polyGroup.add(im);
+    };
+    makeAbInst(eaveMat, eaveArr, true);
+    makeAbInst(MAT.white, paraArr, false);
+    makeAbInst(MAT.peach, bandArr, false);
     // Neat solar panel banks strictly inside AB 1's multi-wing roof footprint
     // (skip central white gabled portico zone so nothing sits on the white front block)
     const portOriginX = c.x + front.x * 16.5;
@@ -1006,6 +1025,11 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
       }
     }
     const palmSpots: PalmSpot[] = [];
+    const hedgeBodyMats: THREE.Matrix4[] = [];
+    const hedgeTopMats: THREE.Matrix4[] = [];
+    const hm = new THREE.Matrix4();
+    const hq = new THREE.Quaternion();
+    const he = new THREE.Euler();
     let bestAvenue: { x: number; z: number } | null = null;
     if (avenueRoad) {
       let carry = 0;
@@ -1034,13 +1058,14 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
               h: 11 + ((stepIndex * 7 + (s > 0 ? 3 : 0)) % 5) * 0.9,
               rot: (stepIndex * 1.31 + s) % Math.PI,
             });
-            const hedge = hedgeRun(10.5);
-            hedge.position.set(
-              px + -uz * s * (avenueRoad.width / 2 + 3.2), 0,
-              pz + ux * s * (avenueRoad.width / 2 + 3.2),
-            );
-            hedge.rotation.y = Math.atan2(ux, uz) + Math.PI / 2;
-            hero.add(hedge);
+            const hx = px + -uz * s * (avenueRoad.width / 2 + 3.2);
+            const hz = pz + ux * s * (avenueRoad.width / 2 + 3.2);
+            he.set(0, Math.atan2(ux, uz) + Math.PI / 2, 0);
+            hq.setFromEuler(he);
+            hm.compose(new THREE.Vector3(hx, 0.48, hz), hq, new THREE.Vector3(10.5, 0.95, 1.15));
+            hedgeBodyMats.push(hm.clone());
+            hm.compose(new THREE.Vector3(hx, 1.05, hz), hq, new THREE.Vector3(10.5, 0.28, 1.0));
+            hedgeTopMats.push(hm.clone());
           }
           if (!bestAvenue || Math.hypot(px - c.x, pz - c.z) > Math.hypot(bestAvenue.x - c.x, bestAvenue.z - c.z)) {
             if (Math.hypot(px - c.x, pz - c.z) < 300) bestAvenue = { x: px, z: pz };
@@ -1048,6 +1073,15 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
         }
         carry = (carry + len) % 13;
       }
+    }
+    if (hedgeBodyMats.length) {
+      const unitBox = new THREE.BoxGeometry(1, 1, 1);
+      const hb = new THREE.InstancedMesh(unitBox, MAT.hedge, hedgeBodyMats.length);
+      hedgeBodyMats.forEach((mm, idx) => hb.setMatrixAt(idx, mm));
+      hb.castShadow = true; hb.receiveShadow = true;
+      const ht = new THREE.InstancedMesh(unitBox, MAT.hedgeTop, hedgeTopMats.length);
+      hedgeTopMats.forEach((mm, idx) => ht.setMatrixAt(idx, mm));
+      hero.add(hb, ht);
     }
     hero.add(royalPalms(palmSpots));
     avenuePoint = bestAvenue ?? { x: fx + front.x * 90, z: fz + front.z * 90 };

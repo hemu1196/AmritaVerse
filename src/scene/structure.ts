@@ -309,6 +309,32 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
   };
 
   const flowerCols = ['#cf5370', '#eca33c', '#eae5f4', '#b83c48'];
+  const flowerMats: THREE.Matrix4[] = [];
+  const flowerColors: THREE.Color[] = [];
+  const courtTreeMats: THREE.Matrix4[] = [];
+  // Instanced per-material box buckets (eliminates ~550 separate static Mesh draw calls!)
+  const boxBuckets = new Map<THREE.Material, { mats: THREE.Matrix4[]; cast: boolean }>();
+  const addStaticBox = (
+    mat: THREE.Material, w: number, h: number, d: number,
+    wx: number, wy: number, wz: number, ry = 0, cast = false,
+  ) => {
+    let bucket = boxBuckets.get(mat);
+    if (!bucket) { bucket = { mats: [], cast }; boxBuckets.set(mat, bucket); }
+    else if (cast) bucket.cast = true;
+    tmpE.set(0, ry, 0, 'YXZ');
+    tmpQ.setFromEuler(tmpE);
+    tmpM.compose(new THREE.Vector3(wx, wy, wz), tmpQ, new THREE.Vector3(w, h, d));
+    bucket.mats.push(tmpM.clone());
+  };
+  const addLocalBox = (
+    ox: number, oz: number, rotY: number,
+    w: number, h: number, d: number,
+    mat: THREE.Material, lx: number, ly: number, lz: number, cast = false,
+  ) => {
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    addStaticBox(mat, w, h, d, ox + lx * c + lz * s, ly, oz - lx * s + lz * c, rotY, cast);
+  };
   const nonHero = data.buildings.filter((b) => !isAcademicBlockOne(b.name));
 
   for (const b of nonHero) {
@@ -403,45 +429,50 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
 
       // Canopy slab + white fascia band
       const roofMat = kind === 'canteen' || kind === 'worship' || kind === 'amriteshwari' ? M.terracotta : M.white;
-      addBox(porch, ew + 2.4, 0.65, porchD, roofMat, 0, porchH, porchD / 2);
-      addBox(porch, ew + 2.6, 1.1, 0.42, M.white, 0, porchH + 0.72, porchD - 0.18);
+      const ex = entrance.mid.x;
+      const ez = entrance.mid.z;
+      const er = entrance.rotY;
+      addLocalBox(ex, ez, er, ew + 2.4, 0.65, porchD, roofMat, 0, porchH, porchD / 2, true);
+      addLocalBox(ex, ez, er, ew + 2.6, 1.1, 0.42, M.white, 0, porchH + 0.72, porchD - 0.18, false);
 
-      // Fascia signage on named landmark buildings
+      // Fascia signage on named landmark buildings (only sign plane stays a textured Mesh)
       const signText = SIGN_LABELS[kind] ?? (b.name && area > 950 ? b.name.toUpperCase().slice(0, 26) : null);
       if (signText) {
         const sMesh = signPlane(signText, Math.min(ew * 0.92, 24));
-        sMesh.position.set(0, porchH + 0.72, porchD + 0.08);
-        porch.add(sMesh);
+        const sc = Math.cos(er), ss = Math.sin(er);
+        sMesh.position.set(ex + (porchD + 0.08) * ss, porchH + 0.72, ez + (porchD + 0.08) * sc);
+        sMesh.rotation.y = er;
+        detail.add(sMesh);
       }
 
-      // Entrance steps + dark glass doorway recess
+      // Entrance steps + dark glass doorway recess (instanced!)
       for (let s = 0; s < 3; s++) {
-        addBox(porch, ew * 0.72 - s * 1.2, 0.22, 1.0, M.paving, 0, 0.11 + s * 0.2, porchD + 0.9 - s * 0.75, 0, false);
+        addLocalBox(ex, ez, er, ew * 0.72 - s * 1.2, 0.22, 1.0, M.paving, 0, 0.11 + s * 0.2, porchD + 0.9 - s * 0.75, false);
       }
-      addBox(porch, ew * 0.85, Math.max(2.8, porchH - 0.4), 0.35, M.glass, 0, (porchH - 0.4) / 2, 0.18, 0, false);
+      addLocalBox(ex, ez, er, ew * 0.85, Math.max(2.8, porchH - 0.4), 0.35, M.glass, 0, (porchH - 0.4) / 2, 0.18, false);
 
       // Portico columns (instanced)
       const colCount = Math.max(2, Math.min(6, Math.round(ew / 5.2) + 1));
       for (let i = 0; i < colCount; i++) {
         const u = -ew / 2 + (i * ew) / Math.max(1, colCount - 1);
-        const wx = entrance.mid.x + entrance.tx * u + entrance.nx * (porchD - 0.75);
-        const wz = entrance.mid.z + entrance.tz * u + entrance.nz * (porchD - 0.75);
+        const wx = ex + entrance.tx * u + entrance.nx * (porchD - 0.75);
+        const wz = ez + entrance.tz * u + entrance.nz * (porchD - 0.75);
         push(colMats, wx, porchH / 2, wz, 0, 0.95, porchH / 4.4, 0.95);
       }
 
-      // Flanking flower beds in front of major academic/hostel entrances
+      // Flanking flower beds (instanced hedges + ONE instanced blossom mesh!)
       if (isAcademicOrHostel && entrance.length > 20) {
         for (const side of [-1, 1]) {
           const bx = side * (ew / 2 + 4.2);
           if (Math.abs(bx) < entrance.length / 2 + 2) {
-            addBox(porch, 6.2, 0.48, 2.0, M.hedge, bx, 0.24, 2.4, 0, false);
-            const fm = new THREE.MeshStandardMaterial({
-              color: flowerCols[(b.id.length + (side > 0 ? 1 : 0)) % flowerCols.length], roughness: 0.9,
-            });
+            addLocalBox(ex, ez, er, 6.2, 0.48, 2.0, M.hedge, bx, 0.24, 2.4, false);
+            const fCol = new THREE.Color(flowerCols[(b.id.length + (side > 0 ? 1 : 0)) % flowerCols.length]);
+            const sc = Math.cos(er), ss = Math.sin(er);
             for (let i = 0; i < 6; i++) {
-              const fl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), fm);
-              fl.position.set(bx - 2.3 + i * 0.92, 0.62, 2.4 + (i % 2 ? 0.35 : -0.35));
-              porch.add(fl);
+              const lx = bx - 2.3 + i * 0.92;
+              const lz = 2.4 + (i % 2 ? 0.35 : -0.35);
+              push(flowerMats, ex + lx * sc + lz * ss, 0.62, ez - lx * ss + lz * sc, 0);
+              flowerColors.push(fCol);
             }
           }
         }
@@ -453,16 +484,15 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
           const u = -entrance.length * 0.44 + (i * entrance.length * 0.88) / Math.max(1, bn - 1);
           push(
             balMats,
-            entrance.mid.x + entrance.tx * u + entrance.nx * 0.62,
+            ex + entrance.tx * u + entrance.nx * 0.62,
             h - 0.9,
-            entrance.mid.z + entrance.tz * u + entrance.nz * 0.62,
+            ez + entrance.tz * u + entrance.nz * 0.62,
             0,
           );
         }
-        addBox(porch, entrance.length * 0.88, 0.14, 0.24, M.white, 0, h - 0.35, 0.62, 0, false);
+        addLocalBox(ex, ez, er, entrance.length * 0.88, 0.14, 0.24, M.white, 0, h - 0.35, 0.62, false);
       }
-
-      detail.add(porch);
+      void porch;
     }
 
     // 5. Landmark-specific ROOF ARCHITECTURE strictly anchored inside the real footprint!
@@ -548,30 +578,19 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
       const rot = entrance?.rotY ?? 0;
       const cw = Math.min(anchor.clearance * 1.05, 34);
       const cd = Math.min(anchor.clearance * 0.85, 28);
-      // Courtyard recessed wall frame + lush green lawn inside
-      addBox(detail, cw + 1.8, 0.55, cd + 1.8, M.white, anchor.point.x, h + 0.22, anchor.point.z, rot, false);
-      const lawn = addBox(
-        detail, cw - 0.8, 0.3, cd - 0.8,
-        new THREE.MeshStandardMaterial({ color: '#6ca856', roughness: 0.98 }),
-        anchor.point.x, h + 0.42, anchor.point.z, rot, false,
-      );
-      lawn.receiveShadow = true;
-      // Subtle courtyard walkways dividing into 4 neat beds + tiny accent shrubs
-      addBox(detail, cw - 0.8, 0.34, 1.8, M.paving, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
-      addBox(detail, 1.8, 0.34, cd - 0.8, M.paving, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
+      addStaticBox(M.white, cw + 1.8, 0.55, cd + 1.8, anchor.point.x, h + 0.22, anchor.point.z, rot, false);
+      addStaticBox(M.hedge, cw - 0.8, 0.3, cd - 0.8, anchor.point.x, h + 0.42, anchor.point.z, rot, false);
+      addStaticBox(M.paving, cw - 0.8, 0.34, 1.8, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
+      addStaticBox(M.paving, 1.8, 0.34, cd - 0.8, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const tree = new THREE.Mesh(
-          new THREE.SphereGeometry(1.75, 8, 6),
-          new THREE.MeshStandardMaterial({ color: '#4d8a42', roughness: 0.9 }),
-        );
         const dx = sx * (cw * 0.24), dz = sz * (cd * 0.24);
-        tree.position.set(
+        push(
+          courtTreeMats,
           anchor.point.x + dx * Math.cos(rot) + dz * Math.sin(rot),
           h + 1.9,
           anchor.point.z - dx * Math.sin(rot) + dz * Math.cos(rot),
+          0,
         );
-        tree.castShadow = true;
-        detail.add(tree);
       }
     } else if (kind === 'canteen') {
       // Terracotta pitched pavilion cap inside roof
@@ -639,8 +658,27 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
   makeInstanced(new THREE.BoxGeometry(1.78, 2.02, 0.16), M.glass, winGlassMats, false);
   makeInstanced(new THREE.CylinderGeometry(0.32, 0.4, 4.4, 12), M.white, colMats, true);
   makeInstanced(new THREE.CylinderGeometry(0.08, 0.11, 1.0, 6), M.white, balMats, false);
-  makeInstanced(new THREE.BoxGeometry(4.8, 0.14, 2.5), M.solar, solarMats, true);
+  makeInstanced(new THREE.BoxGeometry(4.8, 0.14, 2.5), M.solar, solarMats, false);
   makeInstanced(new THREE.CylinderGeometry(1.5, 1.5, 2.1, 14), M.steel, tankMats, true);
+  if (flowerMats.length) {
+    const flMesh = makeInstanced(
+      new THREE.IcosahedronGeometry(0.32, 0),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
+      flowerMats, false,
+    );
+    flowerColors.forEach((col, i) => flMesh.setColorAt(i, col));
+  }
+  if (courtTreeMats.length) {
+    makeInstanced(
+      new THREE.SphereGeometry(1.75, 8, 6),
+      new THREE.MeshStandardMaterial({ color: '#4d8a42', roughness: 0.9 }),
+      courtTreeMats, true,
+    );
+  }
+  const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  for (const [mat, bucket] of boxBuckets) {
+    if (bucket.mats.length) makeInstanced(unitBoxGeo, mat, bucket.mats, bucket.cast);
+  }
 
   stats.windows = winFrameMats.length;
   stats.columns = colMats.length;

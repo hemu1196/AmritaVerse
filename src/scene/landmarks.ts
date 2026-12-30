@@ -273,6 +273,8 @@ function swimmingPools(g: THREE.Group, data: OsmData) {
 }
 
 function parkingMarkings(g: THREE.Group, data: OsmData) {
+  const mats: THREE.Matrix4[] = [];
+  const m = new THREE.Matrix4();
   for (const area of data.areas.filter((a) => a.kind === 'parking')) {
     const xs = area.polygon.map((p) => p.x);
     const zs = area.polygon.map((p) => p.z);
@@ -285,12 +287,16 @@ function parkingMarkings(g: THREE.Group, data: OsmData) {
       const x = alongX ? minX + 1.2 + i * 2.7 : (minX + maxX) / 2;
       const z = alongX ? (minZ + maxZ) / 2 : minZ + 1.2 + i * 2.7;
       if (!pointInPolygon({ x, z }, area.polygon)) continue;
-      const line = alongX
-        ? box(0.11, 0.03, Math.min(5.0, maxZ - minZ - 1.2), MAT.line, x, 0.12, z)
-        : box(Math.min(5.0, maxX - minX - 1.2), 0.03, 0.11, MAT.line, x, 0.12, z);
-      g.add(line);
+      const sx = alongX ? 0.11 : Math.min(5.0, maxX - minX - 1.2);
+      const sz = alongX ? Math.min(5.0, maxZ - minZ - 1.2) : 0.11;
+      m.compose(new THREE.Vector3(x, 0.12, z), new THREE.Quaternion(), new THREE.Vector3(sx, 0.03, sz));
+      mats.push(m.clone());
     }
   }
+  if (!mats.length) return;
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), MAT.line, mats.length);
+  mats.forEach((mm, i) => im.setMatrixAt(i, mm));
+  g.add(im);
 }
 
 function wayfindingSigns(g: THREE.Group, data: OsmData) {
@@ -315,6 +321,11 @@ function wayfindingSigns(g: THREE.Group, data: OsmData) {
 
 function demoSpeedBreakers(g: THREE.Group, data: OsmData) {
   const mains = data.roads.filter((r) => r.drivable && r.width >= 7);
+  const darkMats: THREE.Matrix4[] = [];
+  const yellowMats: THREE.Matrix4[] = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
   let placed = 0;
   for (const road of mains) {
     if (placed >= 8) break;
@@ -324,19 +335,29 @@ function demoSpeedBreakers(g: THREE.Group, data: OsmData) {
       if (Math.hypot(b.x - a.x, b.z - a.z) < 28) continue;
       const mx = (a.x + b.x) / 2;
       const mz = (a.z + b.z) / 2;
-      const hump = new THREE.Group();
-      hump.position.set(mx, 0, mz);
-      hump.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+      const ry = Math.atan2(b.x - a.x, b.z - a.z);
+      e.set(0, ry, 0); q.setFromEuler(e);
+      const sw = road.width / 6;
       for (let s = 0; s < 6; s++) {
-        hump.add(box(
-          road.width / 6, 0.14, 0.9,
-          new THREE.MeshStandardMaterial({ color: s % 2 ? '#292929' : '#e6bd56', roughness: 0.9 }),
-          -road.width / 2 + (s + 0.5) * (road.width / 6), 0.16, 0,
-        ));
+        const lx = -road.width / 2 + (s + 0.5) * sw;
+        const wx = mx + lx * Math.cos(ry);
+        const wz = mz - lx * Math.sin(ry);
+        m.compose(new THREE.Vector3(wx, 0.16, wz), q, new THREE.Vector3(sw, 0.14, 0.9));
+        (s % 2 ? darkMats : yellowMats).push(m.clone());
       }
-      g.add(hump);
       placed++;
     }
+  }
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  if (darkMats.length) {
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: '#292929', roughness: 0.9 }), darkMats.length);
+    darkMats.forEach((mm, i) => im.setMatrixAt(i, mm));
+    g.add(im);
+  }
+  if (yellowMats.length) {
+    const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: '#e6bd56', roughness: 0.9 }), yellowMats.length);
+    yellowMats.forEach((mm, i) => im.setMatrixAt(i, mm));
+    g.add(im);
   }
 }
 
