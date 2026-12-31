@@ -1,4 +1,4 @@
-# AmritaVerse AI
+# AmritaVerse
 
 **Explore Your Campus Beyond Reality.**
 
