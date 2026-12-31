@@ -7,22 +7,50 @@
 import * as THREE from 'three';
 import { nearestRoadPoint, pointInPolygon, type OsmData } from '../gis/osm';
 
+/** Procedural shimmering cerulean tile texture for the swimming pool. */
+function poolWaterTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#1ca5dc';
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(220, 248, 255, 0.28)';
+  g.lineWidth = 2;
+  for (let i = 0; i <= 256; i += 16) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
+    g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+  }
+  const grad = g.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, 'rgba(180,245,255,0.22)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.04)');
+  grad.addColorStop(1, 'rgba(10,90,140,0.18)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const MAT = {
   white: new THREE.MeshStandardMaterial({ color: '#faf6ee', roughness: 0.85 }),
   cream: new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.92 }),
   peach: new THREE.MeshStandardMaterial({ color: '#d98d63', roughness: 0.9 }),
   terracotta: new THREE.MeshStandardMaterial({ color: '#c45b3e', roughness: 0.92 }),
-  infield: new THREE.MeshStandardMaterial({ color: '#a8b074', roughness: 0.98 }), // sunlit warm sandy-olive infield (REF-05)
+  infield: new THREE.MeshStandardMaterial({ color: '#8ab063', roughness: 0.96 }),
   courtBlue: new THREE.MeshStandardMaterial({ color: '#2b61a4', roughness: 0.86 }),
   courtGreen: new THREE.MeshStandardMaterial({ color: '#31845f', roughness: 0.86 }),
   courtRed: new THREE.MeshStandardMaterial({ color: '#ad4f3c', roughness: 0.88 }),
   poolWater: new THREE.MeshStandardMaterial({
-    color: '#25aee6', roughness: 0.09, metalness: 0.12,
-    emissive: '#0c527a', emissiveIntensity: 0.22,
+    color: '#2dc2f2', map: poolWaterTexture(), roughness: 0.08, metalness: 0.14,
+    emissive: '#0c5c88', emissiveIntensity: 0.25,
   }),
   line: new THREE.MeshBasicMaterial({ color: '#f7f4ea', side: THREE.DoubleSide }),
-  laneRed: new THREE.MeshBasicMaterial({ color: '#d64545' }),
+  laneRed: new THREE.MeshBasicMaterial({ color: '#e04f4f' }),
   signPost: new THREE.MeshStandardMaterial({ color: '#3e4750', roughness: 0.65 }),
+  floodSteel: new THREE.MeshStandardMaterial({ color: '#9aa4ad', roughness: 0.45, metalness: 0.65 }),
+  floodLamp: new THREE.MeshStandardMaterial({ color: '#fff8e1', emissive: '#fff1c2', emissiveIntensity: 0.4 }),
 };
 
 function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
@@ -179,24 +207,44 @@ function runningTrack(g: THREE.Group, data: OsmData) {
   centerCircle.position.y = 0.15;
   track.add(centerCircle);
 
-  // Small covered spectator bleachers along one straight
+  // Covered stadium spectator grandstand along one straight + 4 floodlight masts
   const stand = new THREE.Group();
   stand.position.set(0, 0, -outerR - 6.5);
-  for (let tier = 0; tier < 4; tier++) {
-    const step = box(42, 0.55, 1.4, MAT.cream, 0, 0.28 + tier * 0.52, -tier * 1.2);
+  for (let tier = 0; tier < 5; tier++) {
+    const step = box(46, 0.55, 1.45, tier % 2 ? MAT.cream : MAT.white, 0, 0.28 + tier * 0.52, -tier * 1.2);
     step.castShadow = true;
     stand.add(step);
   }
-  const canopy = box(44, 0.3, 7.5, MAT.peach, 0, 5.2, -2.5);
+  const canopy = box(48, 0.4, 8.2, MAT.terracotta, 0, 5.7, -2.5);
   canopy.rotation.x = -0.1; canopy.castShadow = true;
   stand.add(canopy);
   for (let i = -3; i <= 3; i++) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.2, 8), MAT.white);
-    col.position.set(i * 6.5, 2.6, -5.2);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.7, 8), MAT.white);
+    col.position.set(i * 7.0, 2.85, -5.6);
     col.castShadow = true;
     stand.add(col);
   }
   track.add(stand);
+
+  // Corner flags on the football pitch
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), MAT.white);
+    flagPole.position.set(sx * pw / 2, 0.85, sz * pd / 2);
+    track.add(flagPole);
+  }
+
+  // 4 slender stadium floodlight masts around the track
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const mx = sx * (straightHalf + outerR * 0.65);
+    const mz = sz * (outerR + 8.5);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.36, 17, 8), MAT.floodSteel);
+    mast.position.set(mx, 8.5, mz);
+    mast.castShadow = true;
+    track.add(mast);
+    const bank = box(3.6, 1.6, 0.6, MAT.floodLamp, mx, 17.2, mz);
+    bank.rotation.y = Math.atan2(-mx, -mz);
+    track.add(bank);
+  }
 
   g.add(track);
 }
@@ -245,28 +293,37 @@ function swimmingPools(g: THREE.Group, data: OsmData) {
     pool.rotation.y = f.rotY;
     const pw = Math.min(f.w, 52);
     const pd = Math.min(f.d, 26);
-    pool.add(box(pw + 6, 0.24, pd + 6, MAT.cream, 0, 0.08, 0));
-    pool.add(box(pw, 0.28, pd, MAT.poolWater, 0, 0.16, 0));
+    // Wide tiled deck apron + low red/white perimeter coping + starting blocks
+    pool.add(box(pw + 8, 0.26, pd + 8, MAT.white, 0, 0.08, 0));
+    pool.add(box(pw + 0.8, 0.34, pd + 0.8, MAT.terracotta, 0, 0.12, 0));
+    pool.add(box(pw, 0.3, pd, MAT.poolWater, 0, 0.17, 0));
     const lanes = Math.max(4, Math.min(8, Math.floor(pd / 3.0)));
     for (let i = 1; i < lanes; i++) {
       const z = -pd / 2 + (i * pd) / lanes;
-      pool.add(box(pw - 1.2, 0.05, 0.16, MAT.laneRed, 0, 0.33, z));
+      pool.add(box(pw - 1.2, 0.06, 0.2, MAT.laneRed, 0, 0.34, z));
     }
     for (let i = 0; i < lanes; i++) {
       const z = -pd / 2 + ((i + 0.5) * pd) / lanes;
-      pool.add(box(0.75, 0.52, 0.75, MAT.white, -pw / 2 - 0.9, 0.34, z));
+      pool.add(box(0.85, 0.58, 0.85, MAT.white, -pw / 2 - 1.0, 0.38, z));
+      pool.add(box(0.55, 0.12, 0.72, MAT.courtBlue, -pw / 2 - 0.95, 0.69, z));
     }
-    // White-and-maroon covered spectator/changing pavilion beside the pool (REF-03 / REF-09)
+    // White-and-maroon covered spectator/changing pavilion beside the pool
     const pav = new THREE.Group();
-    pav.position.set(0, 0, -pd / 2 - 4.8);
-    pav.add(box(pw * 0.76, 3.6, 5.2, MAT.white, 0, 1.8, 0));
-    const maroonMat = new THREE.MeshStandardMaterial({ color: '#7a1c32', roughness: 0.7 });
-    pav.add(box(pw * 0.78, 0.55, 6.4, maroonMat, 0, 3.85, 0.5));
-    for (let c = -3; c <= 3; c++) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.6, 8), MAT.white);
-      post.position.set(c * (pw * 0.11), 1.8, 3.0);
+    pav.position.set(0, 0, -pd / 2 - 5.4);
+    pav.add(box(pw * 0.82, 4.1, 6.2, MAT.white, 0, 2.05, 0));
+    const maroonMat = new THREE.MeshStandardMaterial({ color: '#153e8a', roughness: 0.58 });
+    const glassStrip = new THREE.MeshStandardMaterial({ color: '#6ba5cc', roughness: 0.18, metalness: 0.45 });
+    pav.add(box(pw * 0.72, 1.35, 0.2, glassStrip, 0, 2.4, 3.16));
+    pav.add(box(pw * 0.86, 0.65, 7.6, maroonMat, 0, 4.35, 0.5));
+    pav.add(box(pw * 0.82, 0.38, 5.2, MAT.terracotta, 0, 4.82, 0.2));
+    for (let c = -4; c <= 4; c++) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.1, 8), MAT.white);
+      post.position.set(c * (pw * 0.095), 2.05, 3.6);
+      post.castShadow = true;
       pav.add(post);
     }
+    // Entrance steps facing the pool deck
+    pav.add(box(pw * 0.6, 0.25, 1.4, MAT.cream, 0, 0.18, 3.85));
     pool.add(pav);
     g.add(pool);
   }

@@ -207,3 +207,90 @@ export function interiorGridPoints(
   }
   return out;
 }
+
+export interface CourtyardHole {
+  /** Inset courtyard polygon strictly inside the outer footprint (clockwise/reversed winding handled by caller). */
+  hole: LocalPoint[];
+  cx: number;
+  cz: number;
+  rotY: number;
+  width: number;
+  depth: number;
+}
+
+/**
+ * Compute a real open-air architectural courtyard hole inside a large outer-envelope
+ * building (e.g. square/rectangular South-Indian hostels mapped in OSM without inner
+ * relation rings). Guarantees every courtyard corner stays strictly inside the
+ * real footprint with at least `minWing` metres of perimeter wing wall!
+ */
+export function computeCourtyardHole(
+  polygon: LocalPoint[],
+  wingWidth = 10.5,
+  minClearance = 14,
+): CourtyardHole | null {
+  if (polygon.length < 4 || polygon.length > 20) return null;
+  const area = polygonAreaM2(polygon);
+  if (area < 2100) return null;
+
+  // Align courtyard axes with the longest exterior edge.
+  let ax = 1, az = 0, bestLen = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len > bestLen) { bestLen = len; ax = (b.x - a.x) / len; az = (b.z - a.z) / len; }
+  }
+  const fx = -az, fz = ax;
+  const cx0 = polygon.reduce((s, p) => s + p.x, 0) / polygon.length;
+  const cz0 = polygon.reduce((s, p) => s + p.z, 0) / polygon.length;
+
+  const anchor = interiorAnchor(polygon, { x: cx0, z: cz0 }, 10);
+  if (anchor.clearance < minClearance) return null;
+
+  const cx = anchor.point.x;
+  const cz = anchor.point.z;
+  const us = polygon.map((p) => (p.x - cx) * ax + (p.z - cz) * az);
+  const vs = polygon.map((p) => (p.x - cx) * fx + (p.z - cz) * fz);
+  const spanU = Math.max(...us) - Math.min(...us);
+  const spanV = Math.max(...vs) - Math.min(...vs);
+  if (Math.min(spanU, spanV) < wingWidth * 2 + 12) return null;
+
+  // Start from wing-inset dimensions and shrink gently if any corner gets too close to a concave edge.
+  const maxHalfU = (spanU - wingWidth * 2) * 0.5;
+  const maxHalfV = (spanV - wingWidth * 2) * 0.5;
+  const minWing = Math.max(7.2, wingWidth * 0.68);
+  const toWorld = (u: number, v: number): LocalPoint => ({
+    x: cx + u * ax + v * fx,
+    z: cz + u * az + v * fz,
+  });
+
+  for (const scale of [1.0, 0.88, 0.76, 0.64, 0.52]) {
+    const hu = Math.min(maxHalfU * scale, 26);
+    const hv = Math.min(maxHalfV * scale, 22);
+    if (hu < 6.5 || hv < 6.5) break;
+    const corners: LocalPoint[] = [
+      toWorld(-hu, -hv),
+      toWorld(hu, -hv),
+      toWorld(hu, hv),
+      toWorld(-hu, hv),
+    ];
+    if (corners.every((c) => pointInsideWithMargin(c, polygon, minWing))) {
+      // Also check edge midpoints so no concave notch slices the courtyard
+      const mids = corners.map((c, i) => ({
+        x: (c.x + corners[(i + 1) % 4].x) * 0.5,
+        z: (c.z + corners[(i + 1) % 4].z) * 0.5,
+      }));
+      if (mids.every((m) => pointInsideWithMargin(m, polygon, minWing))) {
+        return {
+          hole: corners,
+          cx,
+          cz,
+          rotY: -Math.atan2(az, ax),
+          width: hu * 2,
+          depth: hv * 2,
+        };
+      }
+    }
+  }
+  return null;
+}

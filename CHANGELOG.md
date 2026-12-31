@@ -2,6 +2,20 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [5.3.0] — 2026-12-31 (Real Hollow Courtyard Hostels, Terracotta Roofs, Pool/Stadium & GLB Batch Pipeline)
+- **Real open-air courtyard hostels (`src/scene/polyGeom.ts`, `src/scene/osmWorld.ts`, `src/scene/structure.ts`):**
+  - Added `computeCourtyardHole()` (+ unit test) to carve true interior courtyard openings inside large square/rectangular OSM hostel envelopes (such as **Maitheyi Bhavanam** and central hostel quadrangles) instead of solid flat roofs with painted rooftop grass.
+  - Extruded inward-facing window-lined courtyard walls, triangulated hollow ring roofs, ground-level manicured lawns with cross-walkways and circular plazas, inner parapets, terracotta coping eaves, and grounded courtyard trees.
+- **Seamless terrain & flat-sticker removal (`src/scene/osmWorld.ts`, `src/scene/structure.ts`):**
+  - Blended OSM `green` and `sports` polygons gently with our seamless toroidal meadow texture (removing opaque mint-green sticker cutouts), brightened sunlit emerald/ochre terrain tones, and upgraded tropical broadleaf canopies for fuller crowns.
+  - Activated procedural terracotta tile texturing (`tileTexture()`) on halls, canteens, worship blocks, and courtyard hostels, added silver metallic frames (`solarFrame`) around rooftop solar arrays, and upgraded the decorative campus perimeter wall to crisp ivory masonry (`2.5 m`, bright coping cap, piers every `16 m`).
+- **Aquatic complex & stadium upgrade (`src/scene/landmarks.ts`):**
+  - Added procedural tiled cerulean pool water, terracotta coping, blue-topped starting blocks, glass-fronted white/royal-navy/terracotta swimming pavilion, and skipped redundant flat raw `water` polygons under large pools to prevent edge bleed.
+  - Upgraded **Amrita Playground** with a 5-tier terracotta-canopied grandstand, corner flags, and 4 slender stadium floodlight masts with LED banks.
+- **Expanded pure-Python glTF 2.0 (`.glb`) batch pipeline (`pipeline/build_glb_models.py`):**
+  - Exported 6 verified multi-material binary `glTF v2` `.glb` assets directly from OSM footprints (`ab1-footprint.glb`, `ab2-courtyard.glb`, `ab3-academic.glb`, `central-library.glb`, `auditorium.glb`, `pool-pavilion.glb`) and updated `public/models/manifest.json` (`v5.3.0`, procedural heroes active by default).
+- **Verified:** `tsc -b` (`0` errors), `vitest run` (`16/16` files, **`94/94` tests passing**), `vite build` (`737 ms`), and 8 headless Chrome SwiftShader screenshots (`0` console/page errors; desktop `386` draw calls / `1,108,789` tris, mobile `279` draw calls / `737,075` tris / `5.94 s` load).
+
 ## [5.2.0] — 2026-12-31 (Royal-Blue & Navy Theme, Ambient Volume & Reference License Audit)
 - **Isolated reference clone & license audit:** Cloned `IDEA-Amrita/Amrita-3D-Map` strictly into a separate local folder outside `AmritaVerse` for read-only study; documented architecture, asset inventory, local run command, and explicit `license: null` warning in [docs/reference-clone-analysis.md](docs/reference-clone-analysis.md). **Zero code or assets were copied into `AmritaVerse`.**
 - **Royal-Blue & Navy interface theme (`src/ui/styles.css`):** Refreshed AmritaVerse's original UI with a deep navy frosted topbar (`#0a1b33`), royal-blue primary accents (`#1d4ed8` / `#2563eb`), muted gold trims (`#d4af37`), crisp cool-ivory cards, navy `More ▾` popover menu, and matching navy floating camera controls.

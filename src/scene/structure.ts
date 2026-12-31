@@ -13,7 +13,7 @@ import {
 import type { LocalPoint } from '../gis/projection';
 import { isAcademicBlockOne } from '../data/confidence';
 import {
-  interiorAnchor, interiorGridPoints, polygonAreaM2, polygonEdges,
+  computeCourtyardHole, interiorAnchor, interiorGridPoints, polygonAreaM2, polygonEdges,
   selectEntranceEdge,
 } from './polyGeom';
 
@@ -137,8 +137,8 @@ export function makeTerrainTexture(): THREE.CanvasTexture {
   c.width = 512; c.height = 512;
   const g = c.getContext('2d')!;
   const rand = seeded(20261231);
-  // Warm lush tropical meadow base
-  g.fillStyle = '#a4c772';
+  // Bright sunlit lush tropical meadow base (matches Coimbatore/Kerala foothills)
+  g.fillStyle = '#9bc464';
   g.fillRect(0, 0, 512, 512);
   // Toroidal wrapped radial gradients so 512x512 tiles SEAMLESSLY with zero visible seams!
   for (let i = 0; i < 420; i++) {
@@ -146,11 +146,11 @@ export function makeTerrainTexture(): THREE.CanvasTexture {
     const y = rand() * 512;
     const r = 24 + rand() * 72;
     const roll = rand();
-    const rgba = roll < 0.36
-      ? 'rgba(130, 178, 86, 0.24)'
-      : roll < 0.68
-        ? 'rgba(168, 198, 102, 0.20)'
-        : 'rgba(198, 168, 114, 0.22)';
+    const rgba = roll < 0.38
+      ? 'rgba(116, 174, 72, 0.25)'
+      : roll < 0.72
+        ? 'rgba(164, 204, 98, 0.22)'
+        : 'rgba(198, 168, 108, 0.24)';
     for (const ox of [-512, 0, 512]) {
       for (const oy of [-512, 0, 512]) {
         const cx = x + ox;
@@ -299,6 +299,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
   const colMats: THREE.Matrix4[] = [];
   const balMats: THREE.Matrix4[] = [];
   const solarMats: THREE.Matrix4[] = [];
+  const solarFrameMats: THREE.Matrix4[] = [];
   const tankMats: THREE.Matrix4[] = [];
   const tmpM = new THREE.Matrix4();
   const tmpQ = new THREE.Quaternion();
@@ -318,6 +319,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
   const flowerMats: THREE.Matrix4[] = [];
   const flowerColors: THREE.Color[] = [];
   const courtTreeMats: THREE.Matrix4[] = [];
+  const courtTrunkMats: THREE.Matrix4[] = [];
   // Instanced per-material box buckets (eliminates ~550 separate static Mesh draw calls!)
   const boxBuckets = new Map<THREE.Material, { mats: THREE.Matrix4[]; cast: boolean }>();
   const addStaticBox = (
@@ -579,24 +581,25 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
         addBox(detail, 0.35, 0.55, sd + 0.2, M.white,
           anchor.point.x + Math.cos(rot) * (m * sw * 0.2), h + 1.12, anchor.point.z - Math.sin(rot) * (m * sw * 0.2), rot);
       }
-    } else if (kind === 'hostel' && area >= 2200 && anchor.clearance >= 14) {
-      // Inner courtyard visual relief for large outer-envelope hostels (approx, REF-01/REF-02)
-      const rot = entrance?.rotY ?? 0;
-      const cw = Math.min(anchor.clearance * 1.05, 34);
-      const cd = Math.min(anchor.clearance * 0.85, 28);
-      addStaticBox(M.white, cw + 1.8, 0.55, cd + 1.8, anchor.point.x, h + 0.22, anchor.point.z, rot, false);
-      addStaticBox(M.hedge, cw - 0.8, 0.3, cd - 0.8, anchor.point.x, h + 0.42, anchor.point.z, rot, false);
-      addStaticBox(M.paving, cw - 0.8, 0.34, 1.8, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
-      addStaticBox(M.paving, 1.8, 0.34, cd - 0.8, anchor.point.x, h + 0.44, anchor.point.z, rot, false);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const dx = sx * (cw * 0.24), dz = sz * (cd * 0.24);
-        push(
-          courtTreeMats,
-          anchor.point.x + dx * Math.cos(rot) + dz * Math.sin(rot),
-          h + 1.9,
-          anchor.point.z - dx * Math.sin(rot) + dz * Math.cos(rot),
-          0,
-        );
+    } else if (kind === 'hostel' && area >= 2100 && anchor.clearance >= 14) {
+      // REAL open-air courtyard punched out in osmWorld.ts — add inner parapets,
+      // terracotta sloped coping eaves, and GROUND-LEVEL courtyard trees (zero rooftop turf!).
+      const court = computeCourtyardHole(b.polygon, 10.5, 14);
+      if (court) {
+        const innerEdges = polygonEdges(court.hole);
+        for (const e of innerEdges) {
+          push(parapetMats, e.mid.x, h + 0.45, e.mid.z, e.rotY, e.length + 0.35, 0.9, 0.42);
+          push(bandMats, e.mid.x - e.nx * 0.12, h + 0.92, e.mid.z - e.nz * 0.12, e.rotY, e.length + 0.45, 0.28, 0.95);
+        }
+        const cc = Math.cos(court.rotY), ss = Math.sin(court.rotY);
+        for (const sx of [-0.26, 0.26]) for (const sz of [-0.24, 0.24]) {
+          const lx = sx * court.width;
+          const lz = sz * court.depth;
+          const tx = court.cx + lx * cc + lz * ss;
+          const tz = court.cz - lx * ss + lz * cc;
+          push(courtTrunkMats, tx, 1.5, tz, 0, 1, 1, 1);
+          push(courtTreeMats, tx, 3.6, tz, 0, 1.15, 0.95, 1.15);
+        }
       }
     } else if (kind === 'canteen') {
       // Terracotta pitched pavilion cap inside roof
@@ -638,7 +641,8 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
       for (const p of pts) {
         if (count >= maxPanels) break;
         if (Math.hypot(p.x - anchor.point.x, p.z - anchor.point.z) < 5.5) continue;
-        push(solarMats, p.x, h + 0.95, p.z, 0, 1, 1, 1, 0.34);
+        push(solarMats, p.x, h + 0.98, p.z, 0, 1, 1, 1, 0.34);
+        push(solarFrameMats, p.x, h + 0.92, p.z, 0, 1, 1, 1, 0.34);
         count++;
       }
     }
@@ -665,6 +669,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
   makeInstanced(new THREE.CylinderGeometry(0.32, 0.4, 4.4, 12), M.white, colMats, true);
   makeInstanced(new THREE.CylinderGeometry(0.08, 0.11, 1.0, 6), M.white, balMats, false);
   makeInstanced(new THREE.BoxGeometry(4.8, 0.14, 2.5), M.solar, solarMats, false);
+  makeInstanced(new THREE.BoxGeometry(5.05, 0.1, 2.72), M.solarFrame, solarFrameMats, false);
   makeInstanced(new THREE.CylinderGeometry(1.5, 1.5, 2.1, 14), M.steel, tankMats, true);
   if (flowerMats.length) {
     const flMesh = makeInstanced(
@@ -674,10 +679,17 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     );
     flowerColors.forEach((col, i) => flMesh.setColorAt(i, col));
   }
+  if (courtTrunkMats.length) {
+    makeInstanced(
+      new THREE.CylinderGeometry(0.16, 0.24, 3.0, 6),
+      new THREE.MeshStandardMaterial({ color: '#6b4d34', roughness: 0.96 }),
+      courtTrunkMats, false,
+    );
+  }
   if (courtTreeMats.length) {
     makeInstanced(
-      new THREE.SphereGeometry(1.75, 8, 6),
-      new THREE.MeshStandardMaterial({ color: '#4d8a42', roughness: 0.9 }),
+      new THREE.SphereGeometry(2.05, 9, 7),
+      new THREE.MeshStandardMaterial({ color: '#3f7d3a', roughness: 0.88 }),
       courtTreeMats, true,
     );
   }
@@ -737,7 +749,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
         const dx = b.x - a.x, dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
         if (len < 6) continue;
-        const steps = Math.max(1, Math.round(len / 18));
+        const steps = Math.max(1, Math.round(len / 16));
         const segLen = len / steps;
         const ry = Math.atan2(dx, dz);
         for (let k = 0; k < steps; k++) {
@@ -745,17 +757,17 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
           const mx = a.x + dx * ((t0 + t1) / 2);
           const mz = a.z + dz * ((t0 + t1) / 2);
           if (!clearOfRoad(mx, mz)) continue;
-          push(wallMats, mx, 1.0, mz, ry, 0.48, 2.0, segLen - 0.15);
-          push(capMats, mx, 2.1, mz, ry, 0.68, 0.22, segLen);
+          push(wallMats, mx, 1.25, mz, ry, 0.82, 2.5, segLen - 0.12);
+          push(capMats, mx, 2.58, mz, ry, 1.05, 0.28, segLen + 0.08);
           const px = a.x + dx * t0;
           const pz = a.z + dz * t0;
-          if (clearOfRoad(px, pz)) push(pillarMats, px, 1.25, pz, ry, 0.78, 2.5, 0.78);
+          if (clearOfRoad(px, pz)) push(pillarMats, px, 1.5, pz, ry, 1.15, 3.0, 1.15);
         }
       }
       if (wallMats.length) {
-        makeInstanced(unitBoxGeo, M.cream, wallMats, false);
-        makeInstanced(unitBoxGeo, M.terracotta, capMats, false);
-        makeInstanced(unitBoxGeo, M.white, pillarMats, false);
+        makeInstanced(unitBoxGeo, M.white, wallMats, false);
+        makeInstanced(unitBoxGeo, M.frame, capMats, false);
+        makeInstanced(unitBoxGeo, M.cream, pillarMats, false);
       }
     }
   }

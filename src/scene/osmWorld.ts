@@ -12,6 +12,7 @@ import {
 } from '../gis/osm';
 import type { LocalPoint } from '../gis/projection';
 import { isAcademicBlockOne } from '../data/confidence';
+import { computeCourtyardHole } from './polyGeom';
 import { makeTerrainTexture, smoothRoadPoints } from './structure';
 
 export interface OsmLabel {
@@ -238,10 +239,10 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position as THREE.BufferAttribute;
   const gColors = new Float32Array(gPos.count * 3);
-  const grass = new THREE.Color('#eef7de');
-  const dry = new THREE.Color('#f7edd2');
-  const forest = new THREE.Color('#8cae7e');
-  const distant = new THREE.Color('#9db59c');
+  const grass = new THREE.Color('#f4faea');
+  const dry = new THREE.Color('#f9eed6');
+  const forest = new THREE.Color('#7ca66c');
+  const distant = new THREE.Color('#95b2a0');
   const tmp = new THREE.Color();
   for (let i = 0; i < gPos.count; i++) {
     const x = gPos.getX(i);
@@ -271,31 +272,56 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // ---- areas (green / water / parking / sports), triangulated polygons.
+  // ---- areas: keep water/parking opaque crisp; blend green & sports gently with
+  // the seamless meadow terrain texture so no harsh flat mint-green stickers appear!
   const areaBatch = new GeometryBatch();
-  const AREA_COLORS = { green: '#78b058', water: '#2ca6e0', parking: '#9ea6ae', sports: '#8ab066', other: '#cabf9e' };
-  const AREA_Y = { green: 0.025, water: 0.08, parking: 0.05, sports: 0.055, other: 0.02 };
+  const greenBatch = new GeometryBatch();
+  const AREA_COLORS = { green: '#b8dc86', water: '#2ca6e0', parking: '#9ea6ae', sports: '#c6df96', other: '#d2c6a6' };
+  const AREA_Y = { green: 0.025, water: 0.08, parking: 0.05, sports: 0.045, other: 0.02 };
   for (const area of data.areas) {
     const contour = area.polygon.map((p) => new THREE.Vector2(p.x, p.z));
     let faces: number[][] = [];
     try {
       faces = THREE.ShapeUtils.triangulateShape(contour, []);
     } catch { faces = []; }
-    areaBatch.setColor(AREA_COLORS[area.kind]);
+    const targetBatch = (area.kind === 'green' || area.kind === 'sports') ? greenBatch : areaBatch;
+    // Skip raw flat water polygon for large rectangular swimming pools (rendered with tiled deck in landmarks.ts)
+    if (area.kind === 'water') {
+      const xs = area.polygon.map((p) => p.x), zs = area.polygon.map((p) => p.z);
+      if (Math.max(...xs) - Math.min(...xs) >= 18 && Math.max(...zs) - Math.min(...zs) >= 10) continue;
+    }
+    targetBatch.setColor(AREA_COLORS[area.kind]);
     const y = AREA_Y[area.kind];
     for (const f of faces) {
       const pts = f.map((i) => area.polygon[i]);
-      // Winding for upward normal in XZ plane.
-      areaBatch.triangle(
+      // Winding for upward normal in XZ plane, UVs scaled to world metres.
+      targetBatch.triangle(
         [pts[0].x, y, pts[0].z], [pts[2].x, y, pts[2].z], [pts[1].x, y, pts[1].z],
         [0, 1, 0],
       );
+      if (targetBatch === greenBatch) {
+        const base = targetBatch.uvs.length - 6;
+        for (let k = 0; k < 3; k++) {
+          const p = [pts[0], pts[2], pts[1]][k];
+          targetBatch.uvs[base + k * 2] = p.x / 180;
+          targetBatch.uvs[base + k * 2 + 1] = p.z / 180;
+        }
+      }
     }
   }
   const waterMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.9, side: THREE.DoubleSide,
   });
   group.add(areaBatch.build(waterMaterial));
+  if (greenBatch.positions.length) {
+    const turfTex = makeTerrainTexture();
+    turfTex.repeat.set(1, 1);
+    const greenMesh = greenBatch.build(new THREE.MeshStandardMaterial({
+      map: turfTex, vertexColors: true, roughness: 0.96,
+      transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    group.add(greenMesh);
+  }
 
   // ---- roads: asphalt ribbons with kerbs, sidewalks, markings (R04 ref).
   // Widths/markings are approximate where OSM does not tag them.
@@ -422,10 +448,13 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   group.add(kerbs.build(roadMat));
   group.add(markings.build(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
-  // ---- buildings: extruded real footprints, one merged mesh.
+  // ---- buildings: extruded real footprints, one merged mesh, WITH REAL OPEN COURTYARDS
+  // punched into large square/rectangular hostel envelopes (no fake rooftop lawns!).
   const batch = new GeometryBatch();
   const roofBatch = new GeometryBatch();
-  const canopyBatch = new GeometryBatch();
+  const terraRoofBatch = new GeometryBatch();
+  const courtFloorBatch = new GeometryBatch();
+  const courtPathBatch = new GeometryBatch();
   const faceRanges: OsmWorld['faceRanges'] = [];
   for (const building of data.buildings) {
     // AB I gets the hero model (src/scene/hero.ts) on its real footprint.
@@ -433,50 +462,95 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     const startFace = batch.faceCount;
     // R05 variation: deterministic per-building tint so blocks aren't clones.
     const tintHash = [...building.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const tint = 0.9 + (tintHash % 7) * 0.03;
+    const tint = 0.92 + (tintHash % 7) * 0.025;
     const baseColor = new THREE.Color(CATEGORY_COLORS[building.category])
       .multiplyScalar(tint).getStyle();
     const h = building.height;
     const poly = building.polygon;
-    // Walls with per-edge UV continuity (u along edge, v = height).
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i];
-      const b = poly[(i + 1) % poly.length];
-      const edgeLen = Math.hypot(b.x - a.x, b.z - a.z);
-      if (edgeLen < 0.05) continue;
-      // Slight per-wall shading variation for depth.
-      batch.setColor(baseColor, 0.92 + ((i * 37) % 10) * 0.012);
-      const before = batch.positions.length;
-      batch.quad(
-        [a.x, 0, a.z], [b.x, 0, b.z], [b.x, h, b.z], [a.x, h, a.z],
+    const courtyard = building.category === 'hostel'
+      ? computeCourtyardHole(poly, 10.5, 14)
+      : null;
+
+    const addWallRing = (ring: LocalPoint[], shadeBase = 0.92) => {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const edgeLen = Math.hypot(b.x - a.x, b.z - a.z);
+        if (edgeLen < 0.05) continue;
+        batch.setColor(baseColor, shadeBase + ((i * 37) % 10) * 0.012);
+        const before = batch.positions.length;
+        batch.quad(
+          [a.x, 0, a.z], [b.x, 0, b.z], [b.x, h, b.z], [a.x, h, a.z],
+        );
+        const uvs: [number, number][] = [
+          [0, 0], [edgeLen / 12, 0], [edgeLen / 12, h / 12],
+          [0, 0], [edgeLen / 12, h / 12], [0, h / 12],
+        ];
+        const uvAttr = batch.uvs;
+        const startVertex = before / 3;
+        uvs.forEach(([u, v], k) => {
+          uvAttr[(startVertex + k) * 2] = u;
+          uvAttr[(startVertex + k) * 2 + 1] = v;
+        });
+      }
+    };
+
+    // Outer walls + real inward-facing courtyard walls when hollow!
+    addWallRing(poly, 0.92);
+    if (courtyard) {
+      addWallRing([...courtyard.hole].reverse(), 0.85);
+      // Real ground-level lush courtyard grass + crisp paved cross-paths inside the hole!
+      const ch = courtyard.hole;
+      courtFloorBatch.setColor('#69a04c');
+      courtFloorBatch.quad(
+        [ch[0].x, 0.09, ch[0].z], [ch[1].x, 0.09, ch[1].z],
+        [ch[2].x, 0.09, ch[2].z], [ch[3].x, 0.09, ch[3].z],
       );
-      // Overwrite UVs: u in 12 m tiles along edge, v in 12 m tiles up.
-      const uvs: [number, number][] = [
-        [0, 0], [edgeLen / 12, 0], [edgeLen / 12, h / 12],
-        [0, 0], [edgeLen / 12, h / 12], [0, h / 12],
-      ];
-      const uvAttr = batch.uvs;
-      const startVertex = before / 3;
-      uvs.forEach(([u, v], k) => {
-        uvAttr[(startVertex + k) * 2] = u;
-        uvAttr[(startVertex + k) * 2 + 1] = v;
+      courtPathBatch.setColor('#ded4be');
+      const mid = (a: LocalPoint, b: LocalPoint, t = 0.5) => ({
+        x: a.x + (b.x - a.x) * t,
+        z: a.z + (b.z - a.z) * t,
       });
+      const m01 = mid(ch[0], ch[1]), m23 = mid(ch[2], ch[3]);
+      const m12 = mid(ch[1], ch[2]), m30 = mid(ch[3], ch[0]);
+      ribbon(courtPathBatch, m01, m23, 1.35, 0.12);
+      ribbon(courtPathBatch, m12, m30, 1.35, 0.12);
+      jointDisc(courtPathBatch, { x: courtyard.cx, z: courtyard.cz }, 2.6, 0.125);
     }
-    // Roof: triangulated REAL footprint — weathered concrete terrace for most
-    // blocks, terracotta tile for halls/canteens/worship (never flat dark mud).
+
+    // Roof: triangulated REAL footprint (with hole cut out for courtyard hostels!).
+    // Use real procedural terracotta tile texture for halls, canteens, worship & select hostels!
     const contour = poly.map((p) => new THREE.Vector2(p.x, p.z));
+    const holes = courtyard ? [courtyard.hole.map((p) => new THREE.Vector2(p.x, p.z))] : [];
+    const allPts = courtyard ? [...poly, ...courtyard.hole] : poly;
     let faces: number[][] = [];
     try {
-      faces = THREE.ShapeUtils.triangulateShape(contour, []);
-    } catch { faces = []; }
-    const useTerraRoof = building.category === 'hall' || building.category === 'food' || building.category === 'worship';
-    roofBatch.setColor(useTerraRoof ? '#c66844' : '#d2cec4', 0.98);
+      faces = THREE.ShapeUtils.triangulateShape(contour, holes);
+    } catch {
+      try { faces = THREE.ShapeUtils.triangulateShape(contour, []); } catch { faces = []; }
+    }
+    const useTerraRoof =
+      building.category === 'hall' ||
+      building.category === 'food' ||
+      building.category === 'worship' ||
+      (building.category === 'hostel' && (courtyard !== null || (tintHash % 3 === 0)));
+    const targetRoof = useTerraRoof ? terraRoofBatch : roofBatch;
+    targetRoof.setColor(useTerraRoof ? (building.category === 'hostel' ? '#d98a64' : '#e08d63') : '#e2dcd0', 1.0);
     for (const f of faces) {
-      const pts = f.map((idx) => poly[idx]);
-      roofBatch.triangle(
+      const pts = f.map((idx) => allPts[idx]);
+      if (!pts[0] || !pts[1] || !pts[2]) continue;
+      const before = targetRoof.uvs.length;
+      targetRoof.triangle(
         [pts[0].x, h, pts[0].z], [pts[2].x, h, pts[2].z], [pts[1].x, h, pts[1].z],
         [0, 1, 0],
       );
+      if (useTerraRoof) {
+        const tri = [pts[0], pts[2], pts[1]];
+        for (let k = 0; k < 3; k++) {
+          targetRoof.uvs[before + k * 2] = tri[k].x / 10;
+          targetRoof.uvs[before + k * 2 + 1] = tri[k].z / 10;
+        }
+      }
     }
     faceRanges.push({ startFace, endFace: batch.faceCount, buildingId: building.id });
   }
@@ -488,12 +562,31 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   buildingMesh.castShadow = true;
   group.add(buildingMesh);
   const roofMesh = roofBatch.build(new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.92, side: THREE.DoubleSide,
+    vertexColors: true, roughness: 0.9, side: THREE.DoubleSide,
   }));
   roofMesh.castShadow = true;
   group.add(roofMesh);
-  void canopyBatch;
-  void tileTexture;
+  if (terraRoofBatch.positions.length) {
+    const tRoof = terraRoofBatch.build(new THREE.MeshStandardMaterial({
+      map: tileTexture(), vertexColors: true, roughness: 0.78, side: THREE.DoubleSide,
+    }));
+    tRoof.castShadow = true;
+    group.add(tRoof);
+  }
+  if (courtFloorBatch.positions.length) {
+    const cf = courtFloorBatch.build(new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.96, side: THREE.DoubleSide,
+    }));
+    cf.receiveShadow = true;
+    group.add(cf);
+  }
+  if (courtPathBatch.positions.length) {
+    const cp = courtPathBatch.build(new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.92, side: THREE.DoubleSide,
+    }));
+    cp.receiveShadow = true;
+    group.add(cp);
+  }
 
   // ---- Real OpenStreetMap railway tracks (ballast + sleepers + twin steel rails)
   if (data.railways?.length) {
@@ -605,30 +698,30 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     if (!clearOfBuildings(x, z) || !clearOfRoads(x, z) || !clearOfSportsAndWater(x, z)) continue;
     treePositions.push({ x, z, s: 0.72 + rand() * 1.15 });
   }
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 3.6, isSmall ? 5 : 6);
-  const canopyGeo = new THREE.SphereGeometry(2.65, isSmall ? 7 : 8, isSmall ? 5 : 6);
+  const trunkGeo = new THREE.CylinderGeometry(0.2, 0.35, 3.8, isSmall ? 5 : 6);
+  const canopyGeo = new THREE.SphereGeometry(3.15, isSmall ? 7 : 9, isSmall ? 5 : 7);
   const trunks = new THREE.InstancedMesh(
-    trunkGeo, new THREE.MeshStandardMaterial({ color: '#7a593d', roughness: 0.96 }), treePositions.length,
+    trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5036', roughness: 0.96 }), treePositions.length,
   );
-  // Soft sunlit tropical broadleaf canopies (matches bright warm-olive/emerald palette in REF-01..09)
+  // Lush sunlit tropical broadleaf canopies (rich emerald/olive/forest palette)
   const canopies = new THREE.InstancedMesh(
     canopyGeo,
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86 }),
     treePositions.length,
   );
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const color = new THREE.Color();
   treePositions.forEach((p, i) => {
-    m.compose(new THREE.Vector3(p.x, 1.8 * p.s, p.z), q, new THREE.Vector3(p.s, p.s, p.s));
+    m.compose(new THREE.Vector3(p.x, 1.9 * p.s, p.z), q, new THREE.Vector3(p.s, p.s, p.s));
     trunks.setMatrixAt(i, m);
     m.compose(
-      new THREE.Vector3(p.x, (3.4 + 2.05) * p.s, p.z), q,
-      new THREE.Vector3(p.s * (0.95 + (i % 3) * 0.12), p.s * (0.78 + (i % 5) * 0.06), p.s * (0.92 + (i % 4) * 0.08)),
+      new THREE.Vector3(p.x, (3.4 + 2.35) * p.s, p.z), q,
+      new THREE.Vector3(p.s * (0.98 + (i % 3) * 0.14), p.s * (0.82 + (i % 5) * 0.07), p.s * (0.96 + (i % 4) * 0.1)),
     );
     canopies.setMatrixAt(i, m);
-    // Warm sunlit Coimbatore greens: lime-olive -> lush emerald -> deep tropical green
-    color.setHSL(0.24 + (i % 9) * 0.011, 0.46 + (i % 4) * 0.04, 0.34 + (i % 6) * 0.032);
+    // Deep sunlit Coimbatore greens: fresh emerald -> lush olive -> forest canopy
+    color.setHSL(0.26 + (i % 9) * 0.012, 0.50 + (i % 4) * 0.04, 0.28 + (i % 6) * 0.032);
     canopies.setColorAt(i, color);
   });
   trunks.castShadow = true;

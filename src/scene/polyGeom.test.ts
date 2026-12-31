@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  distanceToPolygonBoundary, interiorAnchor, interiorGridPoints,
-  pointInsideWithMargin, polygonAreaM2, polygonEdges,
+  computeCourtyardHole, distanceToPolygonBoundary, interiorAnchor,
+  interiorGridPoints, pointInsideWithMargin, polygonAreaM2, polygonEdges,
 } from './polyGeom';
 
 describe('polyGeom — polygon-faithful architecture helpers', () => {
@@ -47,5 +47,19 @@ describe('polyGeom — polygon-faithful architecture helpers', () => {
     const anchor = interiorAnchor(lShape, outsideCentroid);
     expect(pointInsideWithMargin(anchor.point, lShape, 2)).toBe(true);
     expect(anchor.clearance).toBeGreaterThan(3);
+  });
+
+  it('punches a valid interior courtyard hole inside large square hostels', () => {
+    const bigHostel = [
+      { x: -34, z: -30 }, { x: 34, z: -30 }, { x: 34, z: 30 }, { x: -34, z: 30 },
+    ];
+    const court = computeCourtyardHole(bigHostel);
+    expect(court).not.toBeNull();
+    expect(court!.hole).toHaveLength(4);
+    for (const c of court!.hole) {
+      expect(pointInsideWithMargin(c, bigHostel, 7)).toBe(true);
+    }
+    expect(computeCourtyardHole(rect)).toBeNull();
+    expect(computeCourtyardHole(lShape)).toBeNull();
   });
 });

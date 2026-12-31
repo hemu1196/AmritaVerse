@@ -1,26 +1,101 @@
 {
-  "version": "5.1.0",
-  "origin": {
-    "lat": 10.9036,
-    "lon": 76.8997,
-    "scale": "1 unit = 1 metre"
-  },
-  "note": "Set enabled=true after replacing with a Blender-authored Draco GLB to override the procedural hero.",
+  "version": "5.3.0",
   "models": [
     {
-      "id": "way/380925364",
+      "id": "ab1-footprint",
       "name": "Academic Block 1 - School of Engineering",
-      "enabled": false,
-      "status": "pipeline-verified-footprint-glb",
-      "license": "Original (derived from \u00a9 OpenStreetMap contributors, ODbL)",
       "file": "models/academic/ab1-footprint.glb",
-      "bytes": 3668,
+      "enabled": false,
       "centerLocal": {
         "x": 338.43,
         "z": 349.19
       },
-      "heightM": 14.5,
-      "vertices": 100
+      "heightM": 12.0,
+      "bytes": 10696,
+      "vertices": 323,
+      "triangles": 149,
+      "status": "offline-verified-osm-glb (procedural hero active by default)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "ab2-courtyard",
+      "name": "Academic Block 2",
+      "file": "models/academic/ab2-courtyard.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": -129.58,
+        "z": -70.95
+      },
+      "heightM": 12.0,
+      "bytes": 14236,
+      "vertices": 455,
+      "triangles": 209,
+      "status": "offline-verified-osm-glb (procedural hero active by default)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "ab3-academic",
+      "name": "Academic Block 3 - International school of Law",
+      "file": "models/academic/ab3-academic.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": -238.4,
+        "z": -298.85
+      },
+      "heightM": 12.0,
+      "bytes": 7476,
+      "vertices": 184,
+      "triangles": 88,
+      "status": "offline-verified-osm-glb (procedural hero active by default)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "central-library",
+      "name": "Central Library",
+      "file": "models/academic/central-library.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": -64.16,
+        "z": -80.77
+      },
+      "heightM": 12.0,
+      "bytes": 22636,
+      "vertices": 753,
+      "triangles": 335,
+      "status": "offline-verified-osm-glb (procedural hero active by default)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "auditorium",
+      "name": "Auditorium",
+      "file": "models/academic/auditorium.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": 315.77,
+        "z": -99.41
+      },
+      "heightM": 12.0,
+      "bytes": 3852,
+      "vertices": 68,
+      "triangles": 32,
+      "status": "offline-verified-osm-glb (procedural hero active by default)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "landmark/pool-pavilion",
+      "name": "Amrita Aquatic Pavilion",
+      "file": "models/landmarks/pool-pavilion.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": 0.0,
+        "z": 0.0
+      },
+      "heightM": 5.1,
+      "bytes": 4396,
+      "vertices": 72,
+      "triangles": 36,
+      "status": "offline-verified-original-glb (procedural landmark active by default)",
+      "license": "Original AmritaVerse asset"
     }
   ]
 }
