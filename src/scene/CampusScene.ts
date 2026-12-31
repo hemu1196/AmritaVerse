@@ -15,6 +15,7 @@ import {
 } from './environment';
 import { buildLandmarkLayer } from './landmarks';
 import { buildStructureLayer, orthoFrustum, type StructureLayer } from './structure';
+import { loadEnabledGlbModels } from './glbLoader';
 export type { EnvironmentPresetId } from './environment';
 export type { QualityTier } from './quality';
 
@@ -220,7 +221,7 @@ export class CampusScene {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.touchAction = 'none';
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.3, 7000);
+    this.camera = new THREE.PerspectiveCamera(52, 1, 0.4, 12000);
     this.car = buildCar();
     this.car.visible = false;
     this.scene.add(this.car);
@@ -327,7 +328,7 @@ export class CampusScene {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(3400, 24, 14),
+      new THREE.SphereGeometry(8500, 28, 16),
       new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }),
     );
     this.scene.add(this.skyDome);
@@ -396,7 +397,7 @@ export class CampusScene {
   }
   get inclination() { return this.polar; }
   zoomBy(factor: number) {
-    this.radius = THREE.MathUtils.clamp(this.radius * factor, 35, 1900);
+    this.radius = THREE.MathUtils.clamp(this.radius * factor, 32, 1650);
   }
   resetCamera() {
     if (this.mode !== 'aerial') this.setMode('aerial');
@@ -445,25 +446,68 @@ export class CampusScene {
   }
 
   private buildFoothills() {
-    const rand = mulberry32(20261224);
-    const hillMat = new THREE.MeshStandardMaterial({ color: '#5b8560', roughness: 1, flatShading: true });
-    const hillMatFar = new THREE.MeshStandardMaterial({ color: '#6d93a8', roughness: 1, flatShading: true });
-    // Western Ghats backdrop: layered ridges west and northwest.
-    for (let i = 0; i < 16; i++) {
-      const angle = Math.PI * (0.72 + rand() * 0.62); // west through northwest to north
-      const dist = 620 + rand() * 340;
-      const x = Math.cos(angle) * dist - 60;
-      const z = Math.sin(angle) * dist * 0.72;
-      const h = 130 + rand() * 190;
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(210 + rand() * 190, h, 7), i % 3 ? hillMat : hillMatFar);
-      hill.position.set(x, h / 2 - 14, z);
-      hill.rotation.y = rand() * Math.PI;
-      this.scene.add(hill);
-    }
-    // One gentle eastern hill for balance.
-    const east = new THREE.Mesh(new THREE.ConeGeometry(300, 90, 7), hillMatFar);
-    east.position.set(760, 30, -260);
-    this.scene.add(east);
+    // Western Ghats foothill backdrop: smooth layered natural ridge rings
+    // far outside the campus bbox (replaces flat 7-sided cones).
+    const makeRidge = (
+      innerR: number, outerR: number, peakH: number, color: string,
+      phase: number, arcStart: number, arcSpan: number,
+    ) => {
+      const segs = 96;
+      const radial = 10;
+      const geo = new THREE.BufferGeometry();
+      const pos: number[] = [];
+      const cols: number[] = [];
+      const idx: number[] = [];
+      const lowCol = new THREE.Color('#689460');
+      const highCol = new THREE.Color(color);
+      const tmp = new THREE.Color();
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const a = arcStart + u * arcSpan;
+        const taper = Math.sin(u * Math.PI);
+        const ridgeNoise =
+          0.55 +
+          0.25 * Math.sin(a * 5.0 + phase) +
+          0.14 * Math.sin(a * 11.0 + phase * 1.7) +
+          0.08 * Math.cos(a * 19.0 - phase * 0.9);
+        for (let j = 0; j <= radial; j++) {
+          const v = j / radial;
+          const r = innerR + (outerR - innerR) * v;
+          const profile = Math.sin(v * Math.PI);
+          const h = Math.max(-2, taper * profile * peakH * ridgeNoise - 4);
+          pos.push(Math.cos(a) * r, h, Math.sin(a) * r);
+          tmp.copy(lowCol).lerp(highCol, Math.min(1, Math.max(0, v * 0.9 + h / (peakH * 1.2))));
+          cols.push(tmp.r, tmp.g, tmp.b);
+        }
+      }
+      const stride = radial + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radial; j++) {
+          const a = i * stride + j;
+          const b = a + 1;
+          const c = (i + 1) * stride + j;
+          const d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+      );
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    };
+
+    // Foreground forested foothills (well clear of campus: 2.1–3.2 km!)
+    makeRidge(2100, 3250, 290, '#5a825c', 0.4, Math.PI * 0.52, Math.PI * 1.25);
+    // Main Western Ghats mountain range (west -> northwest -> north, 2.8–4.5 km)
+    makeRidge(2850, 4550, 560, '#6e8f9e', 2.1, Math.PI * 0.38, Math.PI * 1.56);
+    // Distant misty Palakkad Gap / Nilgiri peaks (3.8–5.6 km)
+    makeRidge(3850, 5650, 680, '#8ba8b8', 3.4, -Math.PI * 0.15, Math.PI * 2.1);
   }
 
   private buildRoads() {
@@ -999,6 +1043,8 @@ export class CampusScene {
     this.world.add(buildLandmarkLayer(data));
     this.structureLayer = buildStructureLayer(data, this.isSmall);
     this.world.add(this.structureLayer.group);
+    // Optional progressive GLB override hook (pipeline/ -> public/models/manifest.json)
+    void loadEnabledGlbModels(this.world);
     this.rebuildLife();
     this.applyLayerToggles();
     this.osmBuildingMesh = built.buildingMesh;
@@ -1014,18 +1060,34 @@ export class CampusScene {
       this.scene.remove(this.highlight);
       this.highlight = null;
     }
-    // Spawn on the drivable road nearest the campus centre.
+    // Spawn on the drivable road nearest the campus centre, facing cleanly down the road tangent.
     const near = nearestRoadPoint({ x: 0, z: 0 }, data.roads, true);
-    if (near) this.spawn = [near.point.x, near.point.z];
+    if (near) {
+      this.spawn = [near.point.x, near.point.z];
+      const pts = near.road.points;
+      if (pts.length >= 2) {
+        let bestIdx = 0, bestD = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) / 2;
+          const mz = (pts[i].z + pts[i + 1].z) / 2;
+          const d = Math.hypot(mx - near.point.x, mz - near.point.z);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        const dx = pts[bestIdx + 1].x - pts[bestIdx].x;
+        const dz = pts[bestIdx + 1].z - pts[bestIdx].z;
+        this.yaw = Math.atan2(-dx, -dz);
+      }
+    }
     this.player.set(this.spawn[0], EYE_HEIGHT, this.spawn[1]);
     this.placeCarOnRoad(this.spawn[0], this.spawn[1]);
-    // Frame the whole real campus (~2 km bbox) and widen shadow/fog ranges.
-    this.orbitTarget.set(0, 0, 0);
-    this.radius = 860;
-    this.polar = 0.84; // angled architectural-miniature default
+    // Panoramic architectural-miniature framing showing core campus + distant Western Ghats
+    this.orbitTarget.set(25, 0, -10);
+    this.radius = 840;
+    this.polar = 0.88;
+    this.azimuth = 0.56;
     this.tween = null;
-    (this.scene.fog as THREE.Fog).near = 1400;
-    (this.scene.fog as THREE.Fog).far = 4200;
+    (this.scene.fog as THREE.Fog).near = 1750;
+    (this.scene.fog as THREE.Fog).far = 6200;
     const sc = this.sun.shadow.camera;
     sc.left = -1150; sc.right = 1150; sc.top = 1150; sc.bottom = -1150; sc.far = 2600;
     sc.updateProjectionMatrix();
@@ -1498,6 +1560,14 @@ export class CampusScene {
     }
     this.structureLayer?.update(t, this.radius);
     this.renderer.render(this.scene, this.activeCamera());
+    (window as unknown as Record<string, unknown>).__amritaverseMetrics = {
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      fps: this.fps,
+      structure: this.structureLayer?.stats ?? null,
+    };
   };
 
   private updateAerial(dt: number) {

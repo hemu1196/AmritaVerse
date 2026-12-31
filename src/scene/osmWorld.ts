@@ -6,12 +6,14 @@
  * distance-LOD sprites. Exterior geometry only.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   distanceToSegment, pointInPolygon,
   type OsmCategory, type OsmData,
 } from '../gis/osm';
 import type { LocalPoint } from '../gis/projection';
 import { isAcademicBlockOne } from '../data/confidence';
+import { computeCourtyardHole } from './polyGeom';
 import { makeTerrainTexture, smoothRoadPoints } from './structure';
 
 export interface OsmLabel {
@@ -75,32 +77,24 @@ function facadeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Procedural asphalt with weathering: aggregate speckle, patches, cracks. */
+/** Refined architectural-slate asphalt with subtle aggregate weathering. */
 function asphaltTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#33373a'; // wet dark asphalt (R04)
+  g.fillStyle = '#5c6670'; // crisp sunlit slate-grey asphalt (matches REF-01..09)
   g.fillRect(0, 0, 256, 256);
   const rand = mulberry32(777);
-  for (let i = 0; i < 5200; i++) {
-    const v = 38 + Math.floor(rand() * 40);
-    g.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-    g.fillRect(rand() * 256, rand() * 256, 1.6, 1.6);
+  for (let i = 0; i < 4800; i++) {
+    const v = 78 + Math.floor(rand() * 34);
+    g.fillStyle = `rgb(${v},${v + 5},${v + 10})`;
+    g.fillRect(rand() * 256, rand() * 256, 1.8, 1.8);
   }
-  for (let i = 0; i < 14; i++) { // darker repair patches / wear
-    g.fillStyle = `rgba(28,30,32,${0.10 + rand() * 0.16})`;
+  for (let i = 0; i < 12; i++) {
+    g.fillStyle = `rgba(62,70,78,${0.08 + rand() * 0.12})`;
     g.beginPath();
-    g.ellipse(rand() * 256, rand() * 256, 18 + rand() * 46, 10 + rand() * 26, rand() * 3, 0, Math.PI * 2);
+    g.ellipse(rand() * 256, rand() * 256, 20 + rand() * 44, 12 + rand() * 24, rand() * 3, 0, Math.PI * 2);
     g.fill();
-  }
-  g.strokeStyle = 'rgba(22,24,26,0.5)';
-  for (let i = 0; i < 9; i++) { // hairline cracks
-    g.beginPath();
-    let x = rand() * 256, y = rand() * 256;
-    g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) { x += (rand() - 0.5) * 44; y += (rand() - 0.5) * 44; g.lineTo(x, y); }
-    g.stroke();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -134,10 +128,10 @@ function tileTexture(): THREE.CanvasTexture {
 }
 
 const CATEGORY_COLORS: Record<OsmCategory, string> = {
-  // Cream/peach academic + hostel facade kit (R05 photo).
-  hostel: '#eebd93', academic: '#f3dfc2', library: '#f2e4c4', hall: '#ecd3a8',
-  food: '#e0b184', sports: '#b7c4a8', health: '#e8e2d4', shop: '#d8c49a',
-  worship: '#e8cf9e', parking: '#b9bcbe', road: '#cbb28c', other: '#cbb28c',
+  // Bright sunlit cream/peach academic + hostel facade kit.
+  hostel: '#f3d1ad', academic: '#f7ead3', library: '#f5ebcf', hall: '#f0dab5',
+  food: '#e8c096', sports: '#c6d4b6', health: '#ede8dc', shop: '#e2d2ae',
+  worship: '#f0dbb0', parking: '#c2c6ca', road: '#d9c6a4', other: '#dfd0b4',
 };
 
 class GeometryBatch {
@@ -201,28 +195,33 @@ class GeometryBatch {
 
 function labelSprite(text: string, priority: number): THREE.Sprite {
   const c = document.createElement('canvas');
-  c.width = 512;
+  c.width = 768;
   c.height = 104;
   const g = c.getContext('2d')!;
-  g.font = '600 40px system-ui, sans-serif';
-  const w = Math.min(500, g.measureText(text).width + 40);
-  const x = (512 - w) / 2;
-  g.fillStyle = priority >= 3 ? 'rgba(110,18,42,0.92)' : 'rgba(64,22,34,0.82)';
+  let fontSize = 38;
+  g.font = `600 ${fontSize}px system-ui, sans-serif`;
+  while (fontSize > 22 && g.measureText(text).width > 690) {
+    fontSize -= 2;
+    g.font = `600 ${fontSize}px system-ui, sans-serif`;
+  }
+  const w = Math.min(744, g.measureText(text).width + 48);
+  const x = (768 - w) / 2;
+  g.fillStyle = priority >= 3 ? 'rgba(110,18,42,0.92)' : 'rgba(64,22,34,0.84)';
   g.beginPath();
-  g.roundRect(x, 16, w, 64, 32);
+  g.roundRect(x, 16, w, 66, 33);
   g.fill();
   g.strokeStyle = 'rgba(212,175,55,0.9)'; g.lineWidth = 3; g.stroke();
   g.fillStyle = '#ffffff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 256, 49);
+  g.fillText(text, 384, 50);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }),
   );
-  const scale = priority >= 3 ? 46 : 34;
-  sprite.scale.set(scale, scale * 0.2, 1);
+  const scale = priority >= 3 ? 62 : 44;
+  sprite.scale.set(scale, scale * (104 / 768), 1);
   sprite.renderOrder = 10;
   return sprite;
 }
@@ -236,63 +235,94 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   const group = new THREE.Group();
   const rand = mulberry32(424242);
 
-  // ---- ground: large soft-green plane; foothills backdrop stays in scene.
-  const groundGeo = new THREE.PlaneGeometry(3200, 3200, 96, 96);
+  // ---- ground: vast continuous 9.6 km terrain (zero floating island edge / sky gaps!)
+  const groundGeo = new THREE.PlaneGeometry(9600, 9600, 128, 128);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position as THREE.BufferAttribute;
   const gColors = new Float32Array(gPos.count * 3);
-  const grass = new THREE.Color('#7cab5e');
-  const dry = new THREE.Color('#a9b06b');
-  const forest = new THREE.Color('#4e7d46');
+  const grass = new THREE.Color('#f4faea');
+  const dry = new THREE.Color('#f9eed6');
+  const forest = new THREE.Color('#7ca66c');
+  const distant = new THREE.Color('#95b2a0');
   const tmp = new THREE.Color();
   for (let i = 0; i < gPos.count; i++) {
     const x = gPos.getX(i);
     const z = gPos.getZ(i);
     const dist = Math.hypot(x, z);
-    // Flat inside the mapped campus; gentle rise toward the Ghats (west/north).
-    const west = THREE.MathUtils.smoothstep(-x, 700, 1500);
-    const north = THREE.MathUtils.smoothstep(-z, 700, 1500);
-    const h = THREE.MathUtils.smoothstep(dist, 900, 1600) * 10 + west * west * 90 + west * north * 70;
-    gPos.setY(i, h - 0.05);
-    const n = 0.5 + 0.5 * Math.sin(x * 0.02 + z * 0.016) * Math.cos(z * 0.018 - x * 0.009);
-    tmp.copy(grass).lerp(dry, n * 0.5);
-    if (h > 18) tmp.lerp(forest, Math.min(1, (h - 18) / 70));
+    // Perfectly flat inside the mapped campus core; gentle rolling Coimbatore plains beyond.
+    const outer = THREE.MathUtils.smoothstep(dist, 980, 3200);
+    const west = THREE.MathUtils.smoothstep(-x, 1250, 3600);
+    const north = THREE.MathUtils.smoothstep(-z, 1250, 3600);
+    const roll = outer * (22 + 18 * Math.sin(x * 0.0021) * Math.cos(z * 0.0019) + 10 * Math.sin((x + z) * 0.0038));
+    const h = roll + west * west * 190 + west * north * 140;
+    gPos.setY(i, h - 0.06);
+    const n = 0.5 + 0.5 * Math.sin(x * 0.015 + z * 0.013) * Math.cos(z * 0.014 - x * 0.008);
+    tmp.copy(grass).lerp(dry, n * 0.42);
+    if (h > 24) tmp.lerp(forest, Math.min(1, (h - 24) / 95));
+    if (dist > 2200) tmp.lerp(distant, Math.min(0.65, (dist - 2200) / 2200));
     gColors.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
   groundGeo.computeVertexNormals();
+  const terrainTex = makeTerrainTexture();
+  terrainTex.repeat.set(18, 18);
   const ground = new THREE.Mesh(
     groundGeo,
-    new THREE.MeshStandardMaterial({ map: makeTerrainTexture(), vertexColors: true, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: terrainTex, vertexColors: true, roughness: 1 }),
   );
   ground.receiveShadow = true;
   group.add(ground);
 
-  // ---- areas (green / water / parking / sports), triangulated polygons.
+  // ---- areas: keep water/parking opaque crisp; blend green & sports gently with
+  // the seamless meadow terrain texture so no harsh flat mint-green stickers appear!
   const areaBatch = new GeometryBatch();
-  const AREA_COLORS = { green: '#5f9c4c', water: '#3e9fd8', parking: '#9aa0a4', sports: '#69a854', other: '#b3ac8e' };
-  const AREA_Y = { green: 0.04, water: 0.09, parking: 0.05, sports: 0.06, other: 0.03 };
+  const greenBatch = new GeometryBatch();
+  const AREA_COLORS = { green: '#b8dc86', water: '#2ca6e0', parking: '#9ea6ae', sports: '#c6df96', other: '#d2c6a6' };
+  const AREA_Y = { green: 0.025, water: 0.08, parking: 0.05, sports: 0.045, other: 0.02 };
   for (const area of data.areas) {
     const contour = area.polygon.map((p) => new THREE.Vector2(p.x, p.z));
     let faces: number[][] = [];
     try {
       faces = THREE.ShapeUtils.triangulateShape(contour, []);
     } catch { faces = []; }
-    areaBatch.setColor(AREA_COLORS[area.kind]);
+    const targetBatch = (area.kind === 'green' || area.kind === 'sports') ? greenBatch : areaBatch;
+    // Skip raw flat water polygon for large rectangular swimming pools (rendered with tiled deck in landmarks.ts)
+    if (area.kind === 'water') {
+      const xs = area.polygon.map((p) => p.x), zs = area.polygon.map((p) => p.z);
+      if (Math.max(...xs) - Math.min(...xs) >= 18 && Math.max(...zs) - Math.min(...zs) >= 10) continue;
+    }
+    targetBatch.setColor(AREA_COLORS[area.kind]);
     const y = AREA_Y[area.kind];
     for (const f of faces) {
       const pts = f.map((i) => area.polygon[i]);
-      // Winding for upward normal in XZ plane.
-      areaBatch.triangle(
+      // Winding for upward normal in XZ plane, UVs scaled to world metres.
+      targetBatch.triangle(
         [pts[0].x, y, pts[0].z], [pts[2].x, y, pts[2].z], [pts[1].x, y, pts[1].z],
         [0, 1, 0],
       );
+      if (targetBatch === greenBatch) {
+        const base = targetBatch.uvs.length - 6;
+        for (let k = 0; k < 3; k++) {
+          const p = [pts[0], pts[2], pts[1]][k];
+          targetBatch.uvs[base + k * 2] = p.x / 180;
+          targetBatch.uvs[base + k * 2 + 1] = p.z / 180;
+        }
+      }
     }
   }
   const waterMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.9, side: THREE.DoubleSide,
   });
   group.add(areaBatch.build(waterMaterial));
+  if (greenBatch.positions.length) {
+    const turfTex = makeTerrainTexture();
+    turfTex.repeat.set(1, 1);
+    const greenMesh = greenBatch.build(new THREE.MeshStandardMaterial({
+      map: turfTex, vertexColors: true, roughness: 0.96,
+      transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    group.add(greenMesh);
+  }
 
   // ---- roads: asphalt ribbons with kerbs, sidewalks, markings (R04 ref).
   // Widths/markings are approximate where OSM does not tag them.
@@ -354,53 +384,56 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (len < 0.2) continue;
       if (!isPath) {
-        casing.setColor('#6f7377');
-        ribbon(casing, a, b, road.width / 2 + 0.55, 0.07);
-        // Kerbs: black-and-white painted segments (R04 photo).
-        {
+        casing.setColor('#9fa5a8');
+        ribbon(casing, a, b, road.width / 2 + 0.48, 0.07);
+        // Refined concrete kerbs everywhere; crisp black/white kerbs ONLY near
+        // the AB-1 ceremonial approach road (eliminates harsh zebra noise).
+        const ab1Zone = data.buildings.find((bb) => isAcademicBlockOne(bb.name));
+        const nearAb1 = ab1Zone && Math.hypot((a.x + b.x) / 2 - ab1Zone.centroid.x, (a.z + b.z) / 2 - ab1Zone.centroid.z) < 165;
+        if (main && nearAb1) {
           const ux = (b.x - a.x) / len;
           const uz = (b.z - a.z) / len;
-          for (let d = 0; d < len; d += 2.4) {
-            const segLen = Math.min(2.4, len - d);
+          for (let d = 0; d < len; d += 3.2) {
+            const segLen = Math.min(3.2, len - d);
             const p1 = { x: a.x + ux * d, z: a.z + uz * d };
             const p2 = { x: a.x + ux * (d + segLen), z: a.z + uz * (d + segLen) };
-            kerbs.setColor(Math.floor(d / 2.4) % 2 ? '#232323' : '#e9e6da');
-            ribbon(kerbs, p1, p2, 0.24, 0.17, road.width / 2 + 0.24);
-            ribbon(kerbs, p1, p2, 0.24, 0.17, -(road.width / 2 + 0.24));
+            kerbs.setColor(Math.floor(d / 3.2) % 2 ? '#3a3d40' : '#ece8dc');
+            ribbon(kerbs, p1, p2, 0.2, 0.16, road.width / 2 + 0.2);
+            ribbon(kerbs, p1, p2, 0.2, 0.16, -(road.width / 2 + 0.2));
           }
+        } else {
+          kerbs.setColor('#d8d4c8');
+          ribbon(kerbs, a, b, 0.17, 0.15, road.width / 2 + 0.17);
+          ribbon(kerbs, a, b, 0.17, 0.15, -(road.width / 2 + 0.17));
         }
-        // Sidewalks on main roads (R04: hedges/kerbs/pavements).
+        // Subtle sidewalks on main roads.
         if (main) {
-          sidewalks.setColor('#b9b2a2');
-          ribbon(sidewalks, a, b, 1.15, 0.13, road.width / 2 + 1.65);
-          ribbon(sidewalks, a, b, 1.15, 0.13, -(road.width / 2 + 1.65));
+          sidewalks.setColor('#cec8b8');
+          ribbon(sidewalks, a, b, 1.0, 0.125, road.width / 2 + 1.4);
+          ribbon(sidewalks, a, b, 1.0, 0.125, -(road.width / 2 + 1.4));
         }
-        // Edge lines.
-        markings.setColor('#e8e6da');
-        ribbon(markings, a, b, 0.09, 0.145, road.width / 2 - 0.45);
-        ribbon(markings, a, b, 0.09, 0.145, -(road.width / 2 - 0.45));
       }
-      // Asphalt tint via vertex colour multiplied by weathering texture.
-      surface.setColor(isPath ? '#c9b18c' : main ? '#f2f2f2' : '#dcdcdc');
-      ribbon(surface, a, b, road.width / 2, isPath ? 0.09 : 0.12);
+      // Asphalt tint via vertex colour multiplied by slate-grey weathering texture.
+      surface.setColor(isPath ? '#c9b38f' : main ? '#f5f7f9' : '#e6e9ec');
+      ribbon(surface, a, b, road.width / 2, isPath ? 0.085 : 0.12);
       if (i > 0) {
-        surface.setColor(isPath ? '#c9b18c' : main ? '#f2f2f2' : '#dcdcdc');
-        jointDisc(surface, a, road.width / 2, isPath ? 0.085 : 0.115);
+        surface.setColor(isPath ? '#c9b38f' : main ? '#f5f7f9' : '#e6e9ec');
+        jointDisc(surface, a, road.width / 2, isPath ? 0.08 : 0.115);
         if (!isPath) {
-          casing.setColor('#6f7377');
-          jointDisc(casing, a, road.width / 2 + 0.55, 0.065);
+          casing.setColor('#9fa5a8');
+          jointDisc(casing, a, road.width / 2 + 0.48, 0.065);
         }
       }
-      if (main) {
+      if (main && len >= 14) {
         const ux = (b.x - a.x) / len;
         const uz = (b.z - a.z) / len;
-        markings.setColor('#f5f2e4');
-        for (let d = 2; d + 2.6 < len; d += 7.5) {
+        markings.setColor('#e8edf2');
+        for (let d = 3.5; d + 2.2 < len - 3.0; d += 9.0) {
           ribbon(
             markings,
             { x: a.x + ux * d, z: a.z + uz * d },
-            { x: a.x + ux * (d + 2.6), z: a.z + uz * (d + 2.6) },
-            0.15, 0.15,
+            { x: a.x + ux * (d + 2.2), z: a.z + uz * (d + 2.2) },
+            0.09, 0.145,
           );
         }
       }
@@ -416,10 +449,13 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   group.add(kerbs.build(roadMat));
   group.add(markings.build(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
-  // ---- buildings: extruded real footprints, one merged mesh.
+  // ---- buildings: extruded real footprints, one merged mesh, WITH REAL OPEN COURTYARDS
+  // punched into large square/rectangular hostel envelopes (no fake rooftop lawns!).
   const batch = new GeometryBatch();
   const roofBatch = new GeometryBatch();
-  const canopyBatch = new GeometryBatch();
+  const terraRoofBatch = new GeometryBatch();
+  const courtFloorBatch = new GeometryBatch();
+  const courtPathBatch = new GeometryBatch();
   const faceRanges: OsmWorld['faceRanges'] = [];
   for (const building of data.buildings) {
     // AB I gets the hero model (src/scene/hero.ts) on its real footprint.
@@ -427,101 +463,191 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     const startFace = batch.faceCount;
     // R05 variation: deterministic per-building tint so blocks aren't clones.
     const tintHash = [...building.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const tint = 0.9 + (tintHash % 7) * 0.03;
+    const tint = 0.92 + (tintHash % 7) * 0.025;
     const baseColor = new THREE.Color(CATEGORY_COLORS[building.category])
       .multiplyScalar(tint).getStyle();
     const h = building.height;
     const poly = building.polygon;
-    // Walls with per-edge UV continuity (u along edge, v = height).
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i];
-      const b = poly[(i + 1) % poly.length];
-      const edgeLen = Math.hypot(b.x - a.x, b.z - a.z);
-      if (edgeLen < 0.05) continue;
-      // Slight per-wall shading variation for depth.
-      batch.setColor(baseColor, 0.92 + ((i * 37) % 10) * 0.012);
-      const before = batch.positions.length;
-      batch.quad(
-        [a.x, 0, a.z], [b.x, 0, b.z], [b.x, h, b.z], [a.x, h, a.z],
+    const courtyard = building.category === 'hostel'
+      ? computeCourtyardHole(poly, 10.5, 14)
+      : null;
+
+    const addWallRing = (ring: LocalPoint[], shadeBase = 0.92) => {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const edgeLen = Math.hypot(b.x - a.x, b.z - a.z);
+        if (edgeLen < 0.05) continue;
+        batch.setColor(baseColor, shadeBase + ((i * 37) % 10) * 0.012);
+        const before = batch.positions.length;
+        batch.quad(
+          [a.x, 0, a.z], [b.x, 0, b.z], [b.x, h, b.z], [a.x, h, a.z],
+        );
+        const uvs: [number, number][] = [
+          [0, 0], [edgeLen / 12, 0], [edgeLen / 12, h / 12],
+          [0, 0], [edgeLen / 12, h / 12], [0, h / 12],
+        ];
+        const uvAttr = batch.uvs;
+        const startVertex = before / 3;
+        uvs.forEach(([u, v], k) => {
+          uvAttr[(startVertex + k) * 2] = u;
+          uvAttr[(startVertex + k) * 2 + 1] = v;
+        });
+      }
+    };
+
+    // Outer walls + real inward-facing courtyard walls when hollow!
+    addWallRing(poly, 0.92);
+    if (courtyard) {
+      addWallRing([...courtyard.hole].reverse(), 0.85);
+      // Real ground-level lush courtyard grass + crisp paved cross-paths inside the hole!
+      const ch = courtyard.hole;
+      courtFloorBatch.setColor('#69a04c');
+      courtFloorBatch.quad(
+        [ch[0].x, 0.09, ch[0].z], [ch[1].x, 0.09, ch[1].z],
+        [ch[2].x, 0.09, ch[2].z], [ch[3].x, 0.09, ch[3].z],
       );
-      // Overwrite UVs: u in 12 m tiles along edge, v in 12 m tiles up.
-      const uvs: [number, number][] = [
-        [0, 0], [edgeLen / 12, 0], [edgeLen / 12, h / 12],
-        [0, 0], [edgeLen / 12, h / 12], [0, h / 12],
-      ];
-      const uvAttr = batch.uvs;
-      const startVertex = before / 3;
-      uvs.forEach(([u, v], k) => {
-        uvAttr[(startVertex + k) * 2] = u;
-        uvAttr[(startVertex + k) * 2 + 1] = v;
+      courtPathBatch.setColor('#ded4be');
+      const mid = (a: LocalPoint, b: LocalPoint, t = 0.5) => ({
+        x: a.x + (b.x - a.x) * t,
+        z: a.z + (b.z - a.z) * t,
       });
+      const m01 = mid(ch[0], ch[1]), m23 = mid(ch[2], ch[3]);
+      const m12 = mid(ch[1], ch[2]), m30 = mid(ch[3], ch[0]);
+      ribbon(courtPathBatch, m01, m23, 1.35, 0.12);
+      ribbon(courtPathBatch, m12, m30, 1.35, 0.12);
+      jointDisc(courtPathBatch, { x: courtyard.cx, z: courtyard.cz }, 2.6, 0.125);
     }
-    // Roof: triangulated footprint, terracotta-tinted.
+
+    // Roof: triangulated REAL footprint (with hole cut out for courtyard hostels!).
+    // Use real procedural terracotta tile texture for halls, canteens, worship & select hostels!
     const contour = poly.map((p) => new THREE.Vector2(p.x, p.z));
+    const holes = courtyard ? [courtyard.hole.map((p) => new THREE.Vector2(p.x, p.z))] : [];
+    const allPts = courtyard ? [...poly, ...courtyard.hole] : poly;
     let faces: number[][] = [];
     try {
-      faces = THREE.ShapeUtils.triangulateShape(contour, []);
-    } catch { faces = []; }
-    roofBatch.setColor('#ffffff', 0.95);
+      faces = THREE.ShapeUtils.triangulateShape(contour, holes);
+    } catch {
+      try { faces = THREE.ShapeUtils.triangulateShape(contour, []); } catch { faces = []; }
+    }
+    const useTerraRoof =
+      building.category === 'hall' ||
+      building.category === 'food' ||
+      building.category === 'worship' ||
+      (building.category === 'hostel' && (courtyard !== null || (tintHash % 3 === 0)));
+    const targetRoof = useTerraRoof ? terraRoofBatch : roofBatch;
+    targetRoof.setColor(useTerraRoof ? (building.category === 'hostel' ? '#d98a64' : '#e08d63') : '#e2dcd0', 1.0);
     for (const f of faces) {
-      const pts = f.map((idx) => poly[idx]);
-      roofBatch.triangle(
+      const pts = f.map((idx) => allPts[idx]);
+      if (!pts[0] || !pts[1] || !pts[2]) continue;
+      const before = targetRoof.uvs.length;
+      targetRoof.triangle(
         [pts[0].x, h, pts[0].z], [pts[2].x, h, pts[2].z], [pts[1].x, h, pts[1].z],
         [0, 1, 0],
       );
-    }
-    // Covered passage canopy (R05 facade kit): sloped terracotta skirt at
-    // ground-floor height around academic/hostel footprints.
-    if (building.category === 'academic' || building.category === 'hostel') {
-      const cx = building.centroid.x, cz = building.centroid.z;
-      canopyBatch.setColor('#b45a38');
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i];
-        const b = poly[(i + 1) % poly.length];
-        const out = (pt: LocalPoint, d: number): [number, number] => {
-          const dx = pt.x - cx, dz = pt.z - cz;
-          const l = Math.hypot(dx, dz) || 1;
-          return [pt.x + (dx / l) * d, pt.z + (dz / l) * d];
-        };
-        const [ax, az] = out(a, 1.7);
-        const [bx, bz] = out(b, 1.7);
-        canopyBatch.quad(
-          [a.x, 3.6, a.z], [b.x, 3.6, b.z], [bx, 3.0, bz], [ax, 3.0, az],
-        );
-      }
-    }
-    // Parapet lip for taller buildings: thin roof-coloured band.
-    if (h >= 9) {
-      batch.setColor('#8a5a40');
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i];
-        const b = poly[(i + 1) % poly.length];
-        batch.quad([a.x, h, a.z], [b.x, h, b.z], [b.x, h + 0.7, b.z], [a.x, h + 0.7, a.z]);
+      if (useTerraRoof) {
+        const tri = [pts[0], pts[2], pts[1]];
+        for (let k = 0; k < 3; k++) {
+          targetRoof.uvs[before + k * 2] = tri[k].x / 10;
+          targetRoof.uvs[before + k * 2 + 1] = tri[k].z / 10;
+        }
       }
     }
     faceRanges.push({ startFace, endFace: batch.faceCount, buildingId: building.id });
   }
   const facadeMat = new THREE.MeshStandardMaterial({
-    map: facadeTexture(), vertexColors: true, roughness: 0.92, side: THREE.DoubleSide,
+    map: facadeTexture(), vertexColors: true, roughness: 0.88, side: THREE.DoubleSide,
   });
   facadeMat.name = 'facade-windows';
   const buildingMesh = batch.build(facadeMat);
   buildingMesh.castShadow = true;
   group.add(buildingMesh);
   const roofMesh = roofBatch.build(new THREE.MeshStandardMaterial({
-    map: tileTexture(), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide,
+    vertexColors: true, roughness: 0.9, side: THREE.DoubleSide,
   }));
   roofMesh.castShadow = true;
   group.add(roofMesh);
-  const canopyMesh = canopyBatch.build(new THREE.MeshStandardMaterial({
-    map: tileTexture(), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide,
-  }));
-  canopyMesh.castShadow = true;
-  group.add(canopyMesh);
+  if (terraRoofBatch.positions.length) {
+    const tRoof = terraRoofBatch.build(new THREE.MeshStandardMaterial({
+      map: tileTexture(), vertexColors: true, roughness: 0.78, side: THREE.DoubleSide,
+    }));
+    tRoof.castShadow = true;
+    group.add(tRoof);
+  }
+  if (courtFloorBatch.positions.length) {
+    const cf = courtFloorBatch.build(new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.96, side: THREE.DoubleSide,
+    }));
+    cf.receiveShadow = true;
+    group.add(cf);
+  }
+  if (courtPathBatch.positions.length) {
+    const cp = courtPathBatch.build(new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.92, side: THREE.DoubleSide,
+    }));
+    cp.receiveShadow = true;
+    group.add(cp);
+  }
 
-  // ---- trees: instanced, on green areas + scattered avoiding buildings/roads.
+  // ---- Real OpenStreetMap railway tracks (ballast + sleepers + twin steel rails)
+  if (data.railways?.length) {
+    const ballast = new GeometryBatch();
+    const rails = new GeometryBatch();
+    const sleeperMats: THREE.Matrix4[] = [];
+    const sm = new THREE.Matrix4();
+    const sq = new THREE.Quaternion();
+    const se = new THREE.Euler();
+    for (const rw of data.railways) {
+      for (let i = 0; i < rw.points.length - 1; i++) {
+        const a = rw.points[i];
+        const b = rw.points[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.5) continue;
+        // Clip far segments outside extended viewport
+        if (Math.min(a.x, b.x) > data.bounds.maxX + 600 || Math.max(a.x, b.x) < data.bounds.minX - 600) continue;
+        if (Math.min(a.z, b.z) > data.bounds.maxZ + 600 || Math.max(a.z, b.z) < data.bounds.minZ - 600) continue;
+        ballast.setColor('#9e927f');
+        ribbon(ballast, a, b, 2.8, 0.14);
+        rails.setColor('#b8c0c7');
+        ribbon(rails, a, b, 0.12, 0.34, -0.84);
+        ribbon(rails, a, b, 0.12, 0.34, 0.84);
+        const ux = dx / len, uz = dz / len;
+        const ry = Math.atan2(ux, uz);
+        for (let d = 0; d < len && sleeperMats.length < 3000; d += 3.2) {
+          se.set(0, ry, 0);
+          sq.setFromEuler(se);
+          sm.compose(new THREE.Vector3(a.x + ux * d, 0.2, a.z + uz * d), sq, new THREE.Vector3(1, 1, 1));
+          sleeperMats.push(sm.clone());
+        }
+      }
+    }
+    group.add(ballast.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
+    group.add(rails.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.8, side: THREE.DoubleSide })));
+    if (sleeperMats.length) {
+      const sleepers = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(2.6, 0.12, 0.38),
+        new THREE.MeshStandardMaterial({ color: '#5d4632', roughness: 1 }),
+        sleeperMats.length,
+      );
+      sleeperMats.forEach((mm, idx) => sleepers.setMatrixAt(idx, mm));
+      group.add(sleepers);
+    }
+  }
+
+  // ---- trees: unified, clustered, strictly clear of buildings, roads, sports pitches, pool & parking!
   const treePositions: { x: number; z: number; s: number }[] = [];
-  const greenAreas = data.areas.filter((a) => a.kind === 'green' || a.kind === 'sports');
+  const greenAreas = data.areas.filter((a) => a.kind === 'green');
+  const excludedAreas = data.areas
+    .filter((a) => a.kind === 'sports' || a.kind === 'water' || a.kind === 'parking')
+    .map((a) => ({
+      poly: a.polygon,
+      minX: Math.min(...a.polygon.map((p) => p.x)) - 3,
+      maxX: Math.max(...a.polygon.map((p) => p.x)) + 3,
+      minZ: Math.min(...a.polygon.map((p) => p.z)) - 3,
+      maxZ: Math.max(...a.polygon.map((p) => p.z)) + 3,
+    }));
   const roadSegs = data.roads.flatMap((r) =>
     r.points.slice(0, -1).map((p, i) => ({ a: p, b: r.points[i + 1], w: r.width })),
   );
@@ -529,81 +655,127 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     for (const s of roadSegs) {
       if (Math.abs(s.a.x - x) > 40 && Math.abs(s.b.x - x) > 40) continue;
       if (Math.abs(s.a.z - z) > 40 && Math.abs(s.b.z - z) > 40) continue;
-      if (distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 2.5) return false;
+      if (distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 2.8) return false;
     }
     return true;
   };
   const clearOfBuildings = (x: number, z: number) =>
     !data.buildings.some(
-      (b) => x > b.bbox.minX - 3 && x < b.bbox.maxX + 3 && z > b.bbox.minZ - 3 && z < b.bbox.maxZ + 3 &&
+      (b) => x > b.bbox.minX - 3.2 && x < b.bbox.maxX + 3.2 && z > b.bbox.minZ - 3.2 && z < b.bbox.maxZ + 3.2 &&
         pointInPolygon({ x, z }, b.polygon),
     );
-  const targetTrees = isSmall ? 1300 : 2300;
+  const clearOfSportsAndWater = (x: number, z: number) => {
+    if (excludedAreas.some(
+      (a) => x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ && pointInPolygon({ x, z }, a.poly),
+    )) return false;
+    // Keep public statue courts & AB 1 entrance vista clean and unobstructed
+    for (const pl of data.places) {
+      if (/statue/i.test(pl.name) && Math.hypot(x - pl.x, z - pl.z) < 22) return false;
+    }
+    return true;
+  };
+  const targetTrees = isSmall ? 1650 : 3000;
   let attempts = 0;
-  while (treePositions.length < targetTrees && attempts < targetTrees * 14) {
+  while (treePositions.length < targetTrees && attempts < targetTrees * 16) {
     attempts++;
     let x: number, z: number;
-    if (greenAreas.length && rand() < 0.72) {
+    if (greenAreas.length && rand() < 0.42) {
       const area = greenAreas[Math.floor(rand() * greenAreas.length)];
       const xs = area.polygon.map((p) => p.x);
       const zs = area.polygon.map((p) => p.z);
       x = Math.min(...xs) + rand() * (Math.max(...xs) - Math.min(...xs));
       z = Math.min(...zs) + rand() * (Math.max(...zs) - Math.min(...zs));
       if (!pointInPolygon({ x, z }, area.polygon)) continue;
+    } else if (rand() < 0.38 && data.buildings.length) {
+      const b = data.buildings[Math.floor(rand() * data.buildings.length)];
+      const ang = rand() * Math.PI * 2;
+      const rad = 18 + rand() * 82;
+      x = b.centroid.x + Math.cos(ang) * rad;
+      z = b.centroid.z + Math.sin(ang) * rad;
     } else {
       x = data.bounds.minX + rand() * (data.bounds.maxX - data.bounds.minX);
       z = data.bounds.minZ + rand() * (data.bounds.maxZ - data.bounds.minZ);
     }
-    if (!clearOfBuildings(x, z) || !clearOfRoads(x, z)) continue;
-    treePositions.push({ x, z, s: 0.8 + rand() * 1.1 });
+    if (!clearOfBuildings(x, z) || !clearOfRoads(x, z) || !clearOfSportsAndWater(x, z)) continue;
+    treePositions.push({ x, z, s: 0.72 + rand() * 1.15 });
   }
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.36, 3.4, 6);
-  const canopyGeo = new THREE.IcosahedronGeometry(2.7, 1);
+  const trunkGeo = new THREE.CylinderGeometry(0.2, 0.35, 3.8, isSmall ? 5 : 6);
+  // Organic 4-lobe tropical broadleaf crown merged into ONE InstancedMesh (ZERO extra draw calls!)
+  const lobeSpecs: [number, number, number, number, number, number][] = [
+    [0, 0.55, 0, 2.35, 1.85, 2.25],
+    [-1.45, -0.05, 0.75, 1.85, 1.45, 1.8],
+    [1.35, 0.05, -0.65, 1.9, 1.5, 1.75],
+    [0.2, -0.1, 1.45, 1.75, 1.4, 1.7],
+  ];
+  const lSegW = isSmall ? 5 : 6;
+  const lSegH = isSmall ? 4 : 5;
+  const lobes = lobeSpecs.map(([ox, oy, oz, rx, ry, rz]) => {
+    const g = new THREE.SphereGeometry(1, lSegW, lSegH);
+    g.scale(rx, ry, rz);
+    g.translate(ox, oy, oz);
+    return g;
+  });
+  const canopyGeo = mergeGeometries(lobes, false) ?? new THREE.SphereGeometry(3.0, lSegW, lSegH);
+  lobes.forEach((g) => g.dispose());
   const trunks = new THREE.InstancedMesh(
-    trunkGeo, new THREE.MeshStandardMaterial({ color: '#6d4a32', roughness: 1 }), treePositions.length,
+    trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5036', roughness: 0.96 }), treePositions.length,
   );
+  // Lush sunlit tropical broadleaf canopies (rich emerald/olive/forest palette)
   const canopies = new THREE.InstancedMesh(
     canopyGeo,
-    new THREE.MeshStandardMaterial({ color: '#4e8a42', roughness: 1, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
     treePositions.length,
   );
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const color = new THREE.Color();
   treePositions.forEach((p, i) => {
-    m.compose(new THREE.Vector3(p.x, 1.7 * p.s, p.z), q, new THREE.Vector3(p.s, p.s, p.s));
+    const yawQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (i * 2.39996) % (Math.PI * 2), 0));
+    m.compose(new THREE.Vector3(p.x, 1.9 * p.s, p.z), q, new THREE.Vector3(p.s, p.s, p.s));
     trunks.setMatrixAt(i, m);
     m.compose(
-      new THREE.Vector3(p.x, (3.4 + 2) * p.s, p.z), q,
-      new THREE.Vector3(p.s, p.s * (0.85 + (i % 5) * 0.07), p.s),
+      new THREE.Vector3(p.x, (3.4 + 2.0) * p.s, p.z), yawQ,
+      new THREE.Vector3(p.s * (0.95 + (i % 3) * 0.12), p.s * (0.86 + (i % 5) * 0.06), p.s * (0.94 + (i % 4) * 0.1)),
     );
     canopies.setMatrixAt(i, m);
-    color.setHSL(0.29 + (i % 7) * 0.008, 0.45, 0.3 + (i % 5) * 0.03);
+    // Deep sunlit Coimbatore greens: fresh emerald -> lush olive -> forest canopy
+    color.setHSL(0.26 + (i % 9) * 0.012, 0.50 + (i % 4) * 0.04, 0.27 + (i % 6) * 0.032);
     canopies.setColorAt(i, color);
   });
   trunks.castShadow = true;
   canopies.castShadow = true;
   const treesGroup = new THREE.Group();
   treesGroup.add(trunks, canopies);
-  // Varied tropical planting: conical canopy trees + low shrubs, same
-  // clearance rules (never inside buildings or on roads).
+  // Soft contact-shadow discs under trees for grounded architectural miniature look
+  const treeShadows = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(2.8, 12),
+    new THREE.MeshBasicMaterial({ color: '#2b471e', transparent: true, opacity: 0.2, depthWrite: false }),
+    treePositions.length,
+  );
+  const flatQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  treePositions.forEach((p, i) => {
+    m.compose(new THREE.Vector3(p.x + 0.6, 0.055, p.z + 0.6), flatQ, new THREE.Vector3(p.s, p.s, 1));
+    treeShadows.setMatrixAt(i, m);
+  });
+  treesGroup.add(treeShadows);
+  // Varied tropical planting: low shrubs, same clearance rules.
   const shrubPositions = treePositions.filter((_, i) => i % 3 === 0)
-    .map((p) => ({ x: p.x + 2.6, z: p.z + 1.8, s: p.s * 0.55 }))
-    .filter((p) => clearOfBuildings(p.x, p.z) && clearOfRoads(p.x, p.z));
+    .map((p) => ({ x: p.x + 2.4, z: p.z + 1.6, s: p.s * 0.56 }))
+    .filter((p) => clearOfBuildings(p.x, p.z) && clearOfRoads(p.x, p.z) && clearOfSportsAndWater(p.x, p.z));
   const shrubs = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1.15, 1),
-    new THREE.MeshStandardMaterial({ color: '#3f7d3a', roughness: 1, flatShading: true }),
+    new THREE.SphereGeometry(1.15, 8, 6),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }),
     shrubPositions.length,
   );
   shrubPositions.forEach((p, i) => {
-    m.compose(new THREE.Vector3(p.x, 0.75 * p.s, p.z), q, new THREE.Vector3(p.s, p.s * 0.8, p.s));
+    m.compose(new THREE.Vector3(p.x, 0.7 * p.s, p.z), q, new THREE.Vector3(p.s * 1.15, p.s * 0.72, p.s));
     shrubs.setMatrixAt(i, m);
-    color.setHSL(0.3 + (i % 5) * 0.01, 0.5, 0.26 + (i % 4) * 0.03);
+    color.setHSL(0.25 + (i % 6) * 0.012, 0.48, 0.31 + (i % 4) * 0.035);
     shrubs.setColorAt(i, color);
   });
-  shrubs.castShadow = true;
+  shrubs.castShadow = false;
   treesGroup.add(shrubs);
-  const palmPositions = treePositions.filter((_, i) => i % 7 === 0);
+  const palmPositions = treePositions.filter((_, i) => i % 5 === 0);
   const palmTrunks = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.16, 0.3, 1, 7),
     new THREE.MeshStandardMaterial({ color: '#7d7a72', roughness: 0.95 }),
@@ -685,22 +857,27 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   }
   group.add(treesGroup);
 
-  // ---- lamps along drivable roads, instanced.
+  // ---- lamps along drivable roads, instanced (keep spawn + junctions unobstructed!).
   const lampPoints: LocalPoint[] = [];
+  const spawnClear = { x: 0, z: 0 };
   for (const road of data.roads) {
     if (!road.drivable || road.width < 5) continue;
     let carry = rand() * 30;
-    for (let i = 0; i < road.points.length - 1 && lampPoints.length < 260; i++) {
+    for (let i = 0; i < road.points.length - 1 && lampPoints.length < 220; i++) {
       const a = road.points[i];
       const b = road.points[i + 1];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      for (let d = carry; d < len; d += 48) {
+      for (let d = carry; d < len; d += 52) {
+        if (d < 4 || d > len - 4) continue;
         const t = d / (len || 1);
-        const nx = (-(b.z - a.z) / (len || 1)) * (road.width / 2 + 1.2);
-        const nz = ((b.x - a.x) / (len || 1)) * (road.width / 2 + 1.2);
-        lampPoints.push({ x: a.x + (b.x - a.x) * t + nx, z: a.z + (b.z - a.z) * t + nz });
+        const nx = (-(b.z - a.z) / (len || 1)) * (road.width / 2 + 2.4);
+        const nz = ((b.x - a.x) / (len || 1)) * (road.width / 2 + 2.4);
+        const lx = a.x + (b.x - a.x) * t + nx;
+        const lz = a.z + (b.z - a.z) * t + nz;
+        if (Math.hypot(lx - spawnClear.x, lz - spawnClear.z) < 22) continue;
+        lampPoints.push({ x: lx, z: lz });
       }
-      carry = (carry + len) % 48;
+      carry = (carry + len) % 52;
     }
   }
   const lampMaterial = new THREE.MeshStandardMaterial({

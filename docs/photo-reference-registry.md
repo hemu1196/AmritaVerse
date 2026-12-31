@@ -1,0 +1,18 @@
+# Photographic & Benchmark Reference Registry — AmritaVerse v4.1
+
+> **Honesty Note:** The 9 uploaded images (`REF-01` to `REF-09`) are mobile screenshots of the reference campus application (unlicensed quality benchmark — inspiration only, zero code/assets/models/UI copied). Actual ground-level photographs (`R02–R08`) of AB I / Nataraja remain pending upload for pixel-level facade matching.
+
+| Ref ID | Uploaded File | Primary Subject | Key Architectural / Visual Features Observed | Target AmritaVerse v4.1 Module(s) |
+| --- | --- | --- | --- | --- |
+| `REF-01` | `media_1798653875813_9e183966.jpg` | West hostels (`Agasthya`, `Gauthama`, `Vasishta` zone) | Courtyard hostels with terracotta roof borders, white/silver skylight workshop roofs, narrow slate-grey roads, blue sports courts | `src/scene/structure.ts`, `src/scene/osmWorld.ts`, `src/scene/landmarks.ts` |
+| `REF-02` | `media_1798653886983_3b7e31fa.jpg` | `AB-2`, `Central Library`, `Gargi Bhavanam`, `Guest House` | Hollow courtyard detailing inside Gargi, warm peach/cream AB-2 wings with fountain court, Guest House formal green lawn + palm avenue | `src/scene/structure.ts`, `src/scene/hero.ts` |
+| `REF-03` | `media_1798653894270_55396d98.jpg` | `AB-3`, `Adithi Bhavanam`, `Amrita University Pool` | Peach-banded AB-3 with dense neatly banked dark-blue solar arrays, white-and-maroon pool pavilion along blue pool deck | `src/scene/structure.ts`, `src/scene/landmarks.ts` |
+| `REF-04` | `media_1798653915266_d7193491.jpg` | `ASB`, `CIR`, `Auditorium` | CIR pale hall with central glazed skylight + manicured court; ASB peach/cream with solar banks; Auditorium ribbed/terracotta vaulted roof | `src/scene/structure.ts` |
+| `REF-05` | `media_1798653921187_1c166901.jpg` | `AB-1`, `Main Canteen`, `Playground`, `Hostels` | Multi-wing diagonal AB-1 with terracotta roofs on every wing, white central portico, circular blue fountain, palm-lined approach avenue, warm sandy playground | `src/scene/hero.ts`, `src/scene/landmarks.ts`, `src/scene/osmWorld.ts` |
+| `REF-06` | `media_1798653927208_f4ef0407.jpg` | `AB-4` & NE hostel zone | Multi-wing white/cream courtyard blocks with terracotta ridge borders, green inner courts, varied heights | `src/scene/structure.ts` |
+| `REF-07` | `media_1798653935000_de5cfa05.jpg` | East hostel complexes & sports courts | Clustered cream/peach courtyard hostels, blue/green/red outdoor courts, soft round broadleaf + palm trees | `src/scene/structure.ts`, `src/scene/landmarks.ts`, `src/scene/osmWorld.ts` |
+| `REF-08` | `media_1798653941909_86597d3b.jpg` | `CIR` north view & perimeter grove | Dense tropical palm & broadleaf canopy, organic green-to-warm-soil meadow, clean narrow curved asphalt road | `src/scene/osmWorld.ts`, `src/scene/structure.ts` |
+| `REF-09` | `media_1798653948289_c41f2dab.jpg` | `AB-3`, `Adithi Bhavanam`, `Pool` (oblique) | Neatly grouped dark-blue solar panel banks with walkways, crisp terracotta roof trim, peach piers, smooth slate-grey asphalt (no heavy zebra stripes) | `src/scene/structure.ts`, `src/scene/osmWorld.ts` |
+
+## Asset Pipeline Decision (Procedural vs Blender/GLB)
+Blender is not installed in this environment. Rather than generating brittle unverified binary `.glb` files blindly, AmritaVerse v4.1 uses a **reproducible metric-scale procedural architectural pipeline** (`src/scene/polyGeom.ts` + `src/scene/structure.ts` + `src/scene/hero.ts` + `src/scene/landmarks.ts`) built directly on verified OpenStreetMap polygons (`1 unit = 1 metre`, `Y-up`, ground origin `y = 0`). All meshes share PBR materials, instanced component arrays (windows, piers, parapets, solar panels, columns, balusters, trees), and distance-based LOD (`near`/`mid`/`far`) for minimal network payload and fast mobile startup.

@@ -93,6 +93,7 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(8);
+  const [soundVolume, setSoundVolume] = useState(0.5);
   const ambientRef = useRef<AmbientSound | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState('');
@@ -118,6 +119,8 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [tourTitle, setTourTitle] = useState('Guided tour');
   const [gateWalk, setGateWalk] = useState<string | null>(null);
+  const [sceneReady, setSceneReady] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
   const hashApplied = useRef(false);
 
   const isReal = dataStatus === 'real' && osm !== null;
@@ -194,14 +197,7 @@ export default function App() {
         setBookmarks(sceneRef.current?.bookmarks ?? []);
         const library = data.places.find((p) => /library/i.test(p.name)) ?? data.places[0];
         const hostel = data.places.find((p) => p.category === 'hostel');
-        if (library) {
-          setRouteFrom(library.id);
-          setSelected({
-            id: library.id, name: library.name, category: library.category,
-            x: library.x, z: library.z, tags: library.tags, refId: library.refId,
-          });
-          sceneRef.current?.setSelectedPoint(library.x, library.z);
-        }
+        if (library) setRouteFrom(library.id);
         if (hostel) setRouteTo(hostel.id);
         else if (data.places[1]) setRouteTo(data.places[1].id);
       })
@@ -269,6 +265,7 @@ export default function App() {
             },
           });
           sceneRef.current = scene;
+          setSceneReady((n) => n + 1);
           if (osmRef.current) {
             scene.setOsmData(osmRef.current);
             setBookmarks(scene.bookmarks);
@@ -457,9 +454,9 @@ export default function App() {
     return () => clearInterval(timer);
   }, [dataStatus, retryTick]);
 
-  // Apply a shared hash link once data/bookmarks are ready.
+  // Apply a shared hash link once data/bookmarks AND the lazy 3D scene are ready.
   useEffect(() => {
-    if (hashApplied.current || dataStatus === 'loading') return;
+    if (hashApplied.current || dataStatus === 'loading' || !sceneRef.current) return;
     const target = decodeHash(window.location.hash);
     if (!target) { hashApplied.current = true; return; }
     if (target.kind === 'place') {
@@ -470,11 +467,11 @@ export default function App() {
       if (bm) { goBookmark(bm); hashApplied.current = true; }
       else if (!isReal) hashApplied.current = true;
     } else {
-      sceneRef.current?.applyCameraHash(target.camera);
+      sceneRef.current.applyCameraHash(target.camera);
       hashApplied.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataStatus, entries, bookmarks]);
+  }, [dataStatus, entries, bookmarks, sceneReady]);
 
   const copyLink = async (hash: string, label: string) => {
     const url = `${window.location.origin}${window.location.pathname}${hash}`;
@@ -730,7 +727,7 @@ export default function App() {
               disabled={!isReal}
               title={isReal ? '2D street map' : '2D map needs real OSM data'}
             >
-              2D map
+              2D
             </button>
           </div>
           <div className="segmented" role="group" aria-label="Camera mode">
@@ -750,55 +747,57 @@ export default function App() {
               ))}
             </select>
           </label>
-          <button
-            onClick={() => {
-              const preset = istNowPreset();
-              applyLighting(preset);
-              setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
-            }}
-          >
-            IST Now
-          </button>
           <button className="primary" onClick={() => setAssistantOpen((v) => !v)} aria-expanded={assistantOpen}>
-            AI Assistant
+            AI
           </button>
-          <button onClick={startArrival}>Arrival tour</button>
-          <button onClick={startTour}>Guided tour</button>
-          <label className="env-picker">
-            <span className="sr-only">Themed tour</span>
-            <select
-              value=""
-              onChange={(e) => { if (e.target.value) startThemedTour(e.target.value); }}
-              aria-label="Themed tour"
+          <div className="more-menu-wrap">
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              className={moreOpen ? 'active' : ''}
             >
-              <option value="">Themed tours…</option>
-              {THEMED_TOURS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-            </select>
-          </label>
-          <button
-            onClick={() => {
-              const bm = bookmarks[0];
-              if (bm) { setCompare(bm); goBookmark(bm); }
-              else setNotice('Photo compare needs the real map loaded first.');
-            }}
-          >
-            Compare photo
-          </button>
-          <button onClick={() => setPhotoMode(true)}>Photo mode</button>
-          <button onClick={toggleSound} aria-pressed={soundOn}>{soundOn ? 'Sound off' : 'Sound on'}</button>
-          <button
-            onClick={() => {
-              const cam = sceneRef.current?.getCameraHash();
-              if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
-            }}
-          >
-            Share view
-          </button>
-          <button onClick={() => setWelcomeOpen(true)}>Welcome demo</button>
-          <button onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen}>
-            Settings
-          </button>
-          <button onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>Help</button>
+              More ▾
+            </button>
+            {moreOpen && (
+              <div className="more-menu card" role="menu" aria-label="More campus tools">
+                <button role="menuitem" onClick={() => {
+                  const preset = istNowPreset();
+                  applyLighting(preset);
+                  setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
+                  setMoreOpen(false);
+                }}>IST Now</button>
+                <button role="menuitem" onClick={() => { startArrival(); setMoreOpen(false); }}>Arrival tour</button>
+                <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
+                <select
+                  value=""
+                  aria-label="Themed tour"
+                  onChange={(e) => { if (e.target.value) { startThemedTour(e.target.value); setMoreOpen(false); } }}
+                >
+                  <option value="">Themed tours…</option>
+                  {THEMED_TOURS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+                </select>
+                <button role="menuitem" onClick={() => {
+                  const bm = bookmarks[0];
+                  if (bm) { setCompare(bm); goBookmark(bm); }
+                  else setNotice('Photo compare needs the real map loaded first.');
+                  setMoreOpen(false);
+                }}>Compare photo</button>
+                <button role="menuitem" onClick={() => { setPhotoMode(true); setMoreOpen(false); }}>Photo mode</button>
+                <button role="menuitem" onClick={() => { toggleSound(); setMoreOpen(false); }} aria-pressed={soundOn}>
+                  {soundOn ? 'Sound off' : 'Sound on'}
+                </button>
+                <button role="menuitem" onClick={() => {
+                  const cam = sceneRef.current?.getCameraHash();
+                  if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
+                  setMoreOpen(false);
+                }}>Share view</button>
+                <button role="menuitem" onClick={() => { setWelcomeOpen(true); setMoreOpen(false); }}>Welcome demo</button>
+                <button role="menuitem" onClick={() => { setSettingsOpen((v) => !v); setMoreOpen(false); }}>Settings</button>
+                <button role="menuitem" onClick={() => { setHelpOpen((v) => !v); setMoreOpen(false); }}>Help</button>
+              </div>
+            )}
+          </div>
           <button className="panel-toggle" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
             {panelOpen ? 'Hide panel' : 'Places A–Z'}
           </button>
@@ -897,6 +896,18 @@ export default function App() {
               type="range" min={0} max={2} step={0.25} value={npcDensity}
               onChange={(e) => applyDensity(Number(e.target.value))}
               aria-label="NPC density"
+            />
+          </label>
+          <label>
+            Ambient sound volume: {Math.round(soundVolume * 100)}%
+            <input
+              type="range" min={0} max={1} step={0.05} value={soundVolume}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setSoundVolume(v);
+                ambientRef.current?.setVolume(v);
+              }}
+              aria-label="Ambient sound volume"
             />
           </label>
           <fieldset>

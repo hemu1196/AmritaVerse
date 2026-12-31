@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
+
+## [5.4.0] — 2026-12-31 (Live GLB Integration, Organic Multi-Lobe Trees & 300 Draw Calls)
+- **Live zero-duplicate GLB integration (`public/models/landmarks/pool-pavilion.glb`, `src/scene/glbLoader.ts`):**
+  - Upgraded `pipeline/build_glb_models.py` to generate an architectural multi-material glTF 2.0 **Amrita Aquatic Pavilion** (`44.0 KB`, `696 tris`, stone piers, panoramic sky glazing + 7 white mullions, 9 tapered columns w/ bases & capitals, royal-navy fascia, hipped terracotta roof) snapped to the exact real-world OSM swimming pool frame (`-106.23, -308.14`, `ry=1.63391`).
+  - Enabled `pool-pavilion.glb` in `public/models/manifest.json` with `replacesName: "procedural-pool-pavilion"`; `glbLoader.ts` hides the procedural fallback cleanly on HTTP `200 OK` (zero duplicate geometry, seamless offline fallback).
+  - Upgraded the 5 offline-staged academic GLBs (hemispherical copper dome on Library, 18-segment barrel vault on Auditorium, hip roofs on AB I & AB II) and honestly documented live vs staged status in [docs/glb-asset-registry.md](docs/glb-asset-registry.md) and [docs/blender-setup.md](docs/blender-setup.md).
+- **Organic multi-lobe tropical trees (`src/scene/osmWorld.ts`):** Replaced single sphere broadleaf crowns with merged 4-lobe organic rain-tree crowns across all ~3,000 trees at **zero extra draw calls**.
+- **Draw-call & memory optimization (`src/scene/landmarks.ts`):** Batched running track lane loops into `1` `LineSegments`, football pitch lines, grandstand columns, floodlight masts, corner flags, court markings, pool lane ropes, starting blocks, and wayfinding sign posts into `InstancedMesh`es:
+  - Desktop draw calls: `386` → **`300`** (`-22.3%`, hit `250–300` target) · Geometries: `498` → **`424`** · JS Heap: `64.1 MB` → **`24.9 MB`**
+  - Mobile draw calls: `279` → **`237`** (`-15.1%`) · Geometries: `451` → **`389`**
+- **Verified:** `tsc -b` (`0` errors), `vitest run` (`16/16` files, **`94/94` tests passing**), `vite build` (`735 ms`), HTTP `200 OK` verified for `manifest.json` & `pool-pavilion.glb`, `0` console/page errors across 6 headless Chrome SwiftShader shots (including Western Ghats horizon & close-up GLB check).
+
+## [5.3.0] — 2026-12-31 (Real Hollow Courtyard Hostels, Terracotta Roofs, Pool/Stadium & GLB Batch Pipeline)
+- **Real open-air courtyard hostels (`src/scene/polyGeom.ts`, `src/scene/osmWorld.ts`, `src/scene/structure.ts`):**
+  - Added `computeCourtyardHole()` (+ unit test) to carve true interior courtyard openings inside large square/rectangular OSM hostel envelopes (such as **Maitheyi Bhavanam** and central hostel quadrangles) instead of solid flat roofs with painted rooftop grass.
+  - Extruded inward-facing window-lined courtyard walls, triangulated hollow ring roofs, ground-level manicured lawns with cross-walkways and circular plazas, inner parapets, terracotta coping eaves, and grounded courtyard trees.
+- **Seamless terrain & flat-sticker removal (`src/scene/osmWorld.ts`, `src/scene/structure.ts`):**
+  - Blended OSM `green` and `sports` polygons gently with our seamless toroidal meadow texture (removing opaque mint-green sticker cutouts), brightened sunlit emerald/ochre terrain tones, and upgraded tropical broadleaf canopies for fuller crowns.
+  - Activated procedural terracotta tile texturing (`tileTexture()`) on halls, canteens, worship blocks, and courtyard hostels, added silver metallic frames (`solarFrame`) around rooftop solar arrays, and upgraded the decorative campus perimeter wall to crisp ivory masonry (`2.5 m`, bright coping cap, piers every `16 m`).
+- **Aquatic complex & stadium upgrade (`src/scene/landmarks.ts`):**
+  - Added procedural tiled cerulean pool water, terracotta coping, blue-topped starting blocks, glass-fronted white/royal-navy/terracotta swimming pavilion, and skipped redundant flat raw `water` polygons under large pools to prevent edge bleed.
+  - Upgraded **Amrita Playground** with a 5-tier terracotta-canopied grandstand, corner flags, and 4 slender stadium floodlight masts with LED banks.
+- **Expanded pure-Python glTF 2.0 (`.glb`) batch pipeline (`pipeline/build_glb_models.py`):**
+  - Exported 6 verified multi-material binary `glTF v2` `.glb` assets directly from OSM footprints (`ab1-footprint.glb`, `ab2-courtyard.glb`, `ab3-academic.glb`, `central-library.glb`, `auditorium.glb`, `pool-pavilion.glb`) and updated `public/models/manifest.json` (`v5.3.0`, procedural heroes active by default).
+- **Verified:** `tsc -b` (`0` errors), `vitest run` (`16/16` files, **`94/94` tests passing**), `vite build` (`737 ms`), and 8 headless Chrome SwiftShader screenshots (`0` console/page errors; desktop `386` draw calls / `1,108,789` tris, mobile `279` draw calls / `737,075` tris / `5.94 s` load).
+
+## [5.2.0] — 2026-12-31 (Royal-Blue & Navy Theme, Ambient Volume & Reference License Audit)
+- **Isolated reference clone & license audit:** Cloned `IDEA-Amrita/Amrita-3D-Map` strictly into a separate local folder outside `AmritaVerse` for read-only study; documented architecture, asset inventory, local run command, and explicit `license: null` warning in [docs/reference-clone-analysis.md](docs/reference-clone-analysis.md). **Zero code or assets were copied into `AmritaVerse`.**
+- **Royal-Blue & Navy interface theme (`src/ui/styles.css`):** Refreshed AmritaVerse's original UI with a deep navy frosted topbar (`#0a1b33`), royal-blue primary accents (`#1d4ed8` / `#2563eb`), muted gold trims (`#d4af37`), crisp cool-ivory cards, navy `More ▾` popover menu, and matching navy floating camera controls.
+- **Ambient sound volume slider (`src/ui/ambient.ts`, `src/ui/App.tsx`):** Added `setVolume()` / `getVolume()` WebAudio master gain control and a live `0–100%` range slider inside **Settings**.
+- Bumped PWA service worker cache to `amritaverse-v5.2` and `package.json` version to `5.2.0`.
+
+## [5.1.0] — 2026-12-31 (Hybrid Python/Blender GLB Pipeline & Read-Only Gap Analysis)
+- **Read-only reference architecture audit:** Confirmed `IDEA-Amrita/Amrita-3D-Map` carries **`license: null`** (all rights reserved); documented high-level architectural comparison and next milestones in [docs/technical-gap-analysis-5.1.md](docs/technical-gap-analysis-5.1.md) with zero code or asset reuse.
+- **Original hybrid offline asset pipeline (`pipeline/`):**
+  - `pipeline/gis_extract.py`: Pure-Python GIS validator exporting 104 verified features (`99 buildings, 2 railways, 3 statues`) to `public/geojson/campus-metrics.geojson`.
+  - `pipeline/blender_build_campus.py`: Reproducible Blender 4.x `bpy` script generating metric Y-up PBR GLBs from GeoJSON footprints.
+  - `pipeline/build_glb_sample.py`: Pure-Python binary glTF 2.0 (`.glb`) exporter generating verified `public/models/academic/ab1-footprint.glb` (`glTF v2`, `3,668 bytes`) + `public/models/manifest.json`.
+- **Progressive GLB loader hook (`src/scene/glbLoader.ts`):** Wires `GLTFLoader` dynamically against `public/models/manifest.json` so Blender-sculpted Draco GLBs can override any building without modifying React code.
+- **Seamless toroidal terrain texture (`src/scene/structure.ts`):** Wrapped radial patches across all 9 toroidal tile offsets to eliminate faint diagonal seams on outer rolling plains.
+
+## [5.0.0] — 2026-12-31 (Complete World Reconstruction & Architectural Realism)
+- **Continuous `9.6 × 9.6 km` terrain & distant Western Ghats:** Eliminated terrain edge gaps and close horizon cutoffs (`groundGeo` expanded from `3.2 km` → `9.6 km`, camera `far` `12000`, `skyDome` `8500`, layered ridges at `2.1–5.65 km` with haze).
+- **Decorative campus perimeter wall:** Andrew's convex hull of real OSM buildings + sports/pool areas (`+36 m`), instanced cream masonry wall + terracotta caps + white piers with automatic openings at all drivable roads (illustrative, non-security).
+- **Animated railway crossing barriers:** Red/white striped arms synchronized with the conceptual passenger train riding the real south OSM railway (`way/128964718`).
+- **GPU-instanced living campus (`src/scene/life.ts`):** All ~53 animated students/faculty/vehicles collapsed into **10 instanced draw calls** (~280 → 10!). Desktop draw calls fell `1,359` → `569` → **`352`** (`-74.1%`); mobile draw calls hit **`256`** (`< 300`!) with **`1.60 s`** first 3D frame (SwiftShader).
+- **Streamlined world-first topbar UI:** Grouped 11 secondary actions inside a sleek frosted **`More ▾`** popover menu, eliminating horizontal clipping and maximizing 3D viewport space across desktop, portrait, and landscape.
+- Verified with `tsc -b`, `vitest run` (`93/93`), `vite build` (`1.2 MB`), and 12 headless Chrome WebGL screenshots with `0` console/page errors. See [docs/v5.0-release-report.md](docs/v5.0-release-report.md).
+
+## [4.2.0] — 2026-12-30 (Performance, Walk Sightlines & Production Readiness)
+- **Performance optimization (instancing & material sharing):**
+  - Replaced ~550 static `Mesh` boxes in `src/scene/structure.ts` with per-material `InstancedMesh` box buckets, single instanced flower-blossom mesh, and instanced hostel courtyard trees.
+  - Cached the AB I roof tile material (`src/scene/hero.ts`) and instanced AB I's 25-edge terracotta eave cornices, parapets, floor bands, and palm-avenue hedges.
+  - Instanced parking bay markings and demo speed-breaker stripes in `src/scene/landmarks.ts`.
+  - Leaner tree sphere segments on small/mobile viewports and removed unnecessary `castShadow` on tiny shrubs/balusters/solar panels.
+  - Measured results (headless Chrome SwiftShader `1280×800`, comparable to v4.1):
+    - Desktop draw calls: `1,359` → **`569`** (`-58.1%`) · Mobile draw calls: **`393`**
+    - Geometries: `1,753` → **`824`** (`-53.0%`) · Mobile geometries: **`678`**
+    - JS Heap: `66.9 MB` → **`30.8 MB`** (`-54.0%`)
+    - Triangles: `1,183,834` → **`1,000,796`** desktop / **`710,822`** mobile
+    - Mobile first 3D frame: **`2.16 s`** (software WebGL)
+- **Walking-mode spawn fix:** Aligned initial walk `yaw` along the nearest drivable road tangent and excluded streetlamps within `22 m` of spawn and `4 m` of segment ends (`src/scene/CampusScene.ts`, `src/scene/osmWorld.ts`). Verified unobstructed view down the avenue in `v42_walk.png`.
+- **Security & release hygiene:** Verified `npm audit --omit=dev` (`0 vulnerabilities`), bumped PWA service worker cache to `amritaverse-v4.2`, documented MacBook Air + iPhone LAN testing instructions, added `CHANGELOG.md` and `docs/v4.2-performance-report.md`.
+
+## [4.1.0] — 2026-12-30 (Architectural Fidelity & Visual Perfection)
+- Rebuilt **AB I** directly on its true 25-vertex 6-wing OSM polygon (`way/380925364`) with terracotta eave cornices, white parapets, wing solar banks, central white gabled portico, 7 finials, flagpole, and formal Saraswati fountain plaza (`node/10845289548`).
+- Added distinct roofs/atriums/courtyards for **CIR** (central glazed skylight), **Auditorium** (silver-white vaulted roof + terracotta eaves), **AB III** (banked solar arrays + terracotta trim), **Amrita University Pool** (white-and-maroon covered pavilion), and large courtyard hostels.
+- Refined slate-grey asphalt (`#5c6670`), organic meadow/soil terrain texture (`512×512`), lush soft-shaded tropical foliage (~3,000 desktop / ~1,650 mobile), and warm sandy-olive playground infield.
+- Removed duplicate 3D label on **Natarajar statue** (`node/5155700011`).
+- Fixed mobile portrait (`390×844`) and landscape (`844×390`) HUD overlaps.
+- Logged 9 uploaded reference screenshots in `docs/photo-reference-registry.md` and added read-only WebGL telemetry (`window.__amritaverseMetrics`).
+
+## [4.0.0] — 2026-12-30 (Polygon-Faithful Reconstruction & Verified GIS)
+- Added `src/scene/polyGeom.ts` (+ unit tests) to align parapets, floor bands, piers, windows, domes, bulkheads, and solar panels strictly along/inside real OSM footprints — eliminating floating rectangular slabs over concave courtyards (**AB II** `fill=0.30`, **Central Library** `fill=0.73`).
+- Unified `CAMPUS_ORIGIN` (`src/gis/projection.ts`) with `CAMPUS_CENTRE` (`10.9036, 76.8997`, `1 unit = 1 m`).
+- Bundled verified live Overpass snapshot (`public/geojson/amrita-osm-snapshot.json`, ODbL) as offline fallback before schematic mode.
+- Parsed and rendered real south OSM railway tracks (`way/128964718`, `way/1327801976`) with ballast, sleepers, steel rails, and animated train.
+- Snapped **Saraswati Statue** (`node/10845289548`) and **Natarajar statue** (`node/5155700011`) to verified OSM nodes.
+- Generated 31-building measurement registry (`data/building-registry.json`, `docs/building-registry.md`).
+- Fixed desktop topbar/side-panel overlap, Route Planner select overflow, `#cam=` lazy-scene hash-link race condition, label clipping, PWA icons, and inline SVG favicon (`0` console errors).
+- Rebuilt **Amrita Playground** running track with zero z-fighting and cleared trees from sports/water/parking polygons.
+
+## [3.1.0] — Previous Baseline (`main`)
+- Structural reconstruction prototype, on-device assistant, themed tours, real OSM Overpass fetching, React 19 + Three.js 0.180 + Vite 7 + Vitest 3.2.

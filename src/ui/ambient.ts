@@ -7,7 +7,17 @@ export class AmbientSound {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private birdTimer: number | null = null;
+  private level = 0.5;
   playing = false;
+
+  setVolume(vol: number) {
+    this.level = Math.max(0, Math.min(1, vol));
+    if (this.ctx && this.master) {
+      this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  getVolume(): number { return this.level; }
 
   start() {
     if (this.playing) return;
@@ -18,7 +28,7 @@ export class AmbientSound {
     this.master = ctx.createGain();
     this.master.gain.value = 0;
     this.master.connect(ctx.destination);
-    this.master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 1.2);
+    this.master.gain.linearRampToValueAtTime(this.level, ctx.currentTime + 1.2);
 
     // Fountain: looped noise buffer through a lowpass, gentle LFO on gain.
     const len = ctx.sampleRate * 3;

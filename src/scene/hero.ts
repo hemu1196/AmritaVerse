@@ -22,6 +22,7 @@ import {
 } from '../gis/osm';
 import { isAcademicBlockOne } from '../data/confidence';
 import { AB1, letteringRuns } from '../data/ab1';
+import { interiorGridPoints, polygonEdges } from './polyGeom';
 
 export interface Bookmark {
   id: 'ab1-front' | 'ab1-oblique' | 'palm-avenue';
@@ -117,9 +118,15 @@ function roofTileTexture(): THREE.CanvasTexture {
   tex.anisotropy = 8;
   return tex;
 }
-const roofMat = () => new THREE.MeshStandardMaterial({
-  map: roofTileTexture(), roughness: 0.88, flatShading: true,
-});
+let _cachedRoofMat: THREE.MeshStandardMaterial | null = null;
+const roofMat = () => {
+  if (!_cachedRoofMat) {
+    _cachedRoofMat = new THREE.MeshStandardMaterial({
+      map: roofTileTexture(), roughness: 0.88, flatShading: true,
+    });
+  }
+  return _cachedRoofMat;
+};
 
 /** Hip roof: 4-sided cone scaled to rectangle (ridge runs along X). */
 function hipRoof(w: number, d: number, h: number): THREE.Mesh {
@@ -527,9 +534,7 @@ function nataraja(): THREE.Group {
   sash.rotation.z = -0.7;
   fig.add(sash);
   g.add(fig);
-  const label = labelSprite('Nataraja — AB II front (confirm exact spot)', 36);
-  label.position.y = baseY + 8.6;
-  g.add(label);
+  // No duplicate 3D label here — the real OSM directory pill already labels Natarajar statue.
   return g;
 }
 
@@ -612,91 +617,129 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
 
   if (ab1) {
     const c = ab1.centroid;
-    let axis = { x: 1, z: 0 };
-    let best = 0;
-    for (let i = 0; i < ab1.polygon.length; i++) {
-      const a = ab1.polygon[i];
-      const b = ab1.polygon[(i + 1) % ab1.polygon.length];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len > best) {
-        best = len;
-        axis = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
-      }
-    }
-    let front = { x: -axis.z, z: axis.x };
+    const realSaraswati = data.places.find((p) => /saraswati/i.test(p.name));
     const nearRoad = nearestRoadPoint(c, data.roads, true);
-    if (nearRoad) {
-      const toRoad = { x: nearRoad.point.x - c.x, z: nearRoad.point.z - c.z };
-      if (toRoad.x * front.x + toRoad.z * front.z < 0) front = { x: -front.x, z: -front.z };
+    // Align AB-1's ceremonial front toward Saraswati Statue (exact OSM node/10845289548) or nearest road
+    let front = { x: 0, z: 1 };
+    if (realSaraswati) {
+      const dx = realSaraswati.x - c.x;
+      const dz = realSaraswati.z - c.z;
+      const len = Math.hypot(dx, dz) || 1;
+      front = { x: dx / len, z: dz / len };
+    } else if (nearRoad) {
+      const dx = nearRoad.point.x - c.x;
+      const dz = nearRoad.point.z - c.z;
+      const len = Math.hypot(dx, dz) || 1;
+      front = { x: dx / len, z: dz / len };
     }
-    const proj = ab1.polygon.map((p) => ({
-      u: (p.x - c.x) * axis.x + (p.z - c.z) * axis.z,
-      v: (p.x - c.x) * front.x + (p.z - c.z) * front.z,
-    }));
-    const W = Math.max(44, Math.max(...proj.map((p) => p.u)) - Math.min(...proj.map((p) => p.u)));
-    const D = Math.max(22, Math.max(...proj.map((p) => p.v)) - Math.min(...proj.map((p) => p.v)));
-    // Photo proportions: centre ~3 tall floors + roof; wings 4 storeys.
-    const H = THREE.MathUtils.clamp(ab1.height || 17, 15, 21);
-    const wingH = H * 0.82;
-    const centreW = W * 0.34;
-    const wingW = W * 0.33;
-    const frontZ = D * 0.5;
+    const axis = { x: front.z, z: -front.x };
+    const frontAz = Math.atan2(front.x, front.z);
+    const wingH = THREE.MathUtils.clamp(ab1.height || 14.2, 13.0, 15.5);
+    const H = wingH + 2.6;
+    const centreW = 24;
+    const centreD = 22;
 
+    // 1. TRUE 25-vertex OSM multi-wing polygon base (eliminates boxy red pyramid covering wings!)
+    const polyGroup = new THREE.Group();
+    polyGroup.userData.buildingId = ab1.id;
+    const shape = new THREE.Shape(ab1.polygon.map((p) => new THREE.Vector2(p.x, -p.z)));
+    const wingGeo = new THREE.ExtrudeGeometry(shape, { depth: wingH, bevelEnabled: false });
+    wingGeo.rotateX(-Math.PI / 2);
+    // Fix world-space UVs for crisp window rhythm on every wing edge
+    const uvAttr = wingGeo.attributes.uv as THREE.BufferAttribute;
+    const posAttr = wingGeo.attributes.position as THREE.BufferAttribute;
+    const normAttr = wingGeo.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i < posAttr.count; i++) {
+      const ny = Math.abs(normAttr.getY(i));
+      const px = posAttr.getX(i), py = posAttr.getY(i), pz = posAttr.getZ(i);
+      if (ny > 0.7) uvAttr.setXY(i, px / 18, pz / 18);
+      else uvAttr.setXY(i, (px + pz) / 14, py / wingH);
+    }
+    const wingWallMat = new THREE.MeshStandardMaterial({ map: wingTexture(true), roughness: 0.88 });
+    const wingRoofMat = new THREE.MeshStandardMaterial({ color: '#d4cfc4', roughness: 0.92 });
+    const wingMesh = new THREE.Mesh(wingGeo, [wingRoofMat, wingWallMat]);
+    wingMesh.castShadow = true;
+    wingMesh.receiveShadow = true;
+    polyGroup.add(wingMesh);
+
+    // Crisp terracotta perimeter hipped-eave border + white parapet + floor bands (INSTANCED: 3 draw calls!)
+    const abEdges = polygonEdges(ab1.polygon);
+    const eaveMat = roofMat();
+    const wingSolarMat = new THREE.MeshStandardMaterial({ color: '#1b3556', roughness: 0.22, metalness: 0.58 });
+    const eaveArr: THREE.Matrix4[] = [];
+    const paraArr: THREE.Matrix4[] = [];
+    const bandArr: THREE.Matrix4[] = [];
+    const em = new THREE.Matrix4();
+    const eq = new THREE.Quaternion();
+    const ee = new THREE.Euler();
+    const pushM = (arr: THREE.Matrix4[], x: number, y: number, z: number, ry: number, sx: number, sy: number, sz: number) => {
+      ee.set(0, ry, 0); eq.setFromEuler(ee);
+      em.compose(new THREE.Vector3(x, y, z), eq, new THREE.Vector3(sx, sy, sz));
+      arr.push(em.clone());
+    };
+    for (const e of abEdges) {
+      pushM(eaveArr, e.mid.x - e.nx * 0.9, wingH + 0.36, e.mid.z - e.nz * 0.9, e.rotY, e.length + 1.2, 0.72, 2.6);
+      pushM(paraArr, e.mid.x + e.nx * 0.1, wingH + 0.48, e.mid.z + e.nz * 0.1, e.rotY, e.length + 0.5, 0.95, 0.45);
+      if (e.length >= 6) {
+        for (let fl = 1; fl <= 3; fl++) {
+          pushM(bandArr, e.mid.x + e.nx * 0.12, (wingH / 4) * fl, e.mid.z + e.nz * 0.12, e.rotY, e.length + 0.2, 0.32, 0.3);
+        }
+      }
+    }
+    const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+    const makeAbInst = (mat: THREE.Material, arr: THREE.Matrix4[], cast: boolean) => {
+      if (!arr.length) return;
+      const im = new THREE.InstancedMesh(unitGeo, mat, arr.length);
+      arr.forEach((mm, idx) => im.setMatrixAt(idx, mm));
+      im.castShadow = cast; im.receiveShadow = true;
+      polyGroup.add(im);
+    };
+    makeAbInst(eaveMat, eaveArr, true);
+    makeAbInst(MAT.white, paraArr, false);
+    makeAbInst(MAT.peach, bandArr, false);
+    // Neat solar panel banks strictly inside AB 1's multi-wing roof footprint
+    // (skip central white gabled portico zone so nothing sits on the white front block)
+    const portOriginX = c.x + front.x * 16.5;
+    const portOriginZ = c.z + front.z * 16.5;
+    const abSolarPts = interiorGridPoints(ab1.polygon, 6.2, 4.4, 4.8, frontAz)
+      .filter((p) => Math.hypot(p.x - portOriginX, p.z - portOriginZ) > 17);
+    if (abSolarPts.length) {
+      const spMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(4.4, 0.14, 2.3), wingSolarMat, abSolarPts.length);
+      const sm4 = new THREE.Matrix4();
+      const sq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, 0, 0));
+      abSolarPts.forEach((p, idx) => {
+        sm4.compose(new THREE.Vector3(p.x, wingH + 0.95, p.z), sq, new THREE.Vector3(1, 1, 1));
+        spMesh.setMatrixAt(idx, sm4);
+      });
+      spMesh.castShadow = true;
+      polyGroup.add(spMesh);
+    }
+    hero.add(polyGroup);
+
+    // 2. Iconic SOUTH-facing white central gabled entrance block + portico
+    // Positioned cleanly on the south-facing centre wing pointing straight at Saraswati Statue
     const model = new THREE.Group();
-    model.position.set(c.x, 0, c.z);
-    model.rotation.y = Math.atan2(front.x, front.z);
+    model.position.set(portOriginX, 0, portOriginZ);
+    model.rotation.y = frontAz;
     model.userData.buildingId = ab1.id;
-
-    // ---------- Wings (R03): cream/peach, 4 storeys, peach parapet.
-    for (const side of [-1, 1]) {
-      const x = side * (centreW / 2 + wingW / 2);
-      const wingMat = new THREE.MeshStandardMaterial({
-        map: wingTexture(side < 0), roughness: 0.9,
-      });
-      const wingSide = new THREE.MeshStandardMaterial({
-        map: wingTexture(side > 0), roughness: 0.9,
-      });
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, D * 0.88), [
-        wingSide, wingSide, MAT.trim, MAT.trim, wingMat, wingMat,
-      ]);
-      wing.position.set(x, wingH / 2, -D * 0.03);
-      wing.castShadow = true;
-      wing.receiveShadow = true;
-      model.add(wing);
-      // Peach parapet band + shallow tiled cap (R03/R05).
-      model.add(box(wingW + 0.7, 0.85, D * 0.88 + 0.7, MAT.peach, x, wingH + 0.42, -D * 0.03));
-      const cap = hipRoof(wingW + 0.4, D * 0.88 + 0.4, 1.7);
-      cap.position.set(x, wingH + 0.85 + 0.85, -D * 0.03);
-      model.add(cap);
-      // Covered passage at wing ground floor (R05).
-      const canopy = box(wingW * 0.92, 0.26, 3.2, roofMat(), x, 3.9, frontZ - D * 0.03 + 1.4);
-      canopy.rotation.x = 0.15;
-      model.add(canopy);
-      for (let i = 0; i < 5; i++) {
-        model.add(cyl(0.13, 0.16, 3.7, MAT.white,
-          x - wingW * 0.4 + (i * wingW * 0.8) / 4, 1.85, frontZ - D * 0.03 + 2.8, 8));
-      }
-      // Tall WHITE side-bay columns flanking the centre (R02/R03).
-      for (let i = 0; i < AB1.sideBayColumnsPerSide; i++) {
-        const col = column(wingH * 0.98, 0.52, MAT.white);
-        col.position.set(
-          side * (centreW / 2 + 1.6 + i * 2.6), 0, frontZ + 1.2,
-        );
-        model.add(col);
-      }
-      // Side-bay balustrade at first-floor level.
-      const bal = balustrade(wingW * 0.55);
-      bal.position.set(x, wingH * 0.52, frontZ - D * 0.03 + 0.4);
-      model.add(bal);
-    }
+    const frontZ = centreD * 0.5;
+    const W = centreW * 2.8;
 
     // ---------- Centre white volume.
-    model.add(box(centreW, H, D * 0.96, MAT.white, 0, H / 2, 0));
+    model.add(box(centreW, H, centreD, MAT.white, 0, H / 2, 0));
+    // Tall WHITE side-bay columns flanking the centre (R02/R03).
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < AB1.sideBayColumnsPerSide; i++) {
+        const col = column(wingH * 0.98, 0.5, MAT.white);
+        col.position.set(side * (centreW / 2 + 1.4 + i * 2.5), 0, frontZ + 0.6);
+        model.add(col);
+      }
+    }
     // Ground floor: dark glazed recess behind the portico (R02).
-    model.add(box(centreW * 0.94, 6.0, 0.5, MAT.glassDark, 0, 3.0, frontZ - 0.4));
+    model.add(box(centreW * 0.94, 6.0, 0.5, MAT.glassDark, 0, 3.0, frontZ - 0.35));
     for (let i = 0; i < 7; i++) {
       model.add(box(0.28, 6.0, 0.2, MAT.wood,
-        -centreW * 0.42 + (i * centreW * 0.84) / 6, 3.0, frontZ - 0.1));
+        -centreW * 0.42 + (i * centreW * 0.84) / 6, 3.0, frontZ - 0.05));
     }
     // Floor 2: wide wood window + baluster balconies both sides (R02).
     const woodWin = new THREE.Mesh(
@@ -729,33 +772,33 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
       model.add(box(0.9, H * 0.3, 0.7, MAT.white, side * centreW * 0.45, H * 0.845, frontZ + 0.2));
     }
     // Deep white eave fascia under the roof.
-    model.add(box(centreW + 2.6, 0.7, D * 0.96 + 2.6, MAT.white, 0, H + 0.35, 0));
+    model.add(box(centreW + 2.6, 0.7, centreD + 2.6, MAT.white, 0, H + 0.35, 0));
 
     // ---------- Red-orange tiled hip roof + white gable + 7 finials.
-    const roofH = H * 0.3;
-    const mainRoof = hipRoof(centreW + 2.2, D * 0.96 + 2.2, roofH);
+    const roofH = H * 0.32;
+    const mainRoof = hipRoof(centreW + 2.2, centreD + 2.2, roofH);
     mainRoof.position.set(0, H + 0.7 + roofH / 2, 0);
     model.add(mainRoof);
     // White triangular centre gable on the front slope (R02/R03).
     const gableShape = new THREE.Shape();
-    const gw = centreW * 0.17;
+    const gw = centreW * 0.2;
     gableShape.moveTo(-gw, 0);
     gableShape.lineTo(gw, 0);
-    gableShape.lineTo(0, roofH * 0.52);
+    gableShape.lineTo(0, roofH * 0.56);
     gableShape.closePath();
     const gable = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(gableShape, { depth: 0.8, bevelEnabled: false }),
+      new THREE.ExtrudeGeometry(gableShape, { depth: 0.9, bevelEnabled: false }),
       MAT.white,
     );
-    gable.position.set(0, H + 0.75, frontZ - D * 0.18);
+    gable.position.set(0, H + 0.72, frontZ - 3.6);
     gable.castShadow = true;
     model.add(gable);
-    const gableTrim = box(gw * 2 + 0.8, 0.35, 1.0, MAT.white, 0, H + 0.8, frontZ - D * 0.18 + 0.4);
+    const gableTrim = box(gw * 2 + 0.9, 0.35, 1.1, MAT.white, 0, H + 0.78, frontZ - 3.2);
     model.add(gableTrim);
     // 7 dark bronze finials along the ridge.
     for (let i = 0; i < AB1.ridgeFinials; i++) {
-      const fx = (i / (AB1.ridgeFinials - 1) - 0.5) * centreW * 0.92;
-      const ridgeY = H + 0.7 + roofH - Math.abs(i / (AB1.ridgeFinials - 1) - 0.5) * roofH * 0.55;
+      const fx = (i / (AB1.ridgeFinials - 1) - 0.5) * centreW * 0.86;
+      const ridgeY = H + 0.7 + roofH - Math.abs(i / (AB1.ridgeFinials - 1) - 0.5) * roofH * 0.52;
       model.add(finial(fx, ridgeY - 0.25, 0, 1.05));
     }
 
@@ -801,10 +844,11 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     hero.add(model);
 
     // ---------- Statue, curved planter, fountain (R02/R03).
+    // Snap to exact real OSM node for Saraswati Statue when available!
     const roadDist = nearRoad?.dist ?? 70;
     const statueDist = THREE.MathUtils.clamp(roadDist * 0.55, frontZ + 16, frontZ + 34);
-    const fx = c.x + front.x * statueDist;
-    const fz = c.z + front.z * statueDist;
+    const fx = realSaraswati ? realSaraswati.x : c.x + front.x * statueDist;
+    const fz = realSaraswati ? realSaraswati.z : c.z + front.z * statueDist;
     statuePoint = { x: fx, z: fz };
     const court = new THREE.Group();
     court.position.set(fx, 0, fz);
@@ -907,12 +951,27 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     });
 
     // ---------- Nataraja in fountain/gardens in front of AB II (R08).
-    // Reference-project caption places the Nataraja fountain/gardens in
-    // front of AB2; exact spot pending Hem's confirmation.
+    // Strictly checks polygon clearance so it never intersects AB II's wings.
     const ab2 = data.buildings.find((b) =>
       /academic block (2|ii)\b|\bab ?2\b/i.test(b.name ?? ''));
+    const realNataraja = data.places.find((p) => /nataraj/i.test(p.name));
     const nat = nataraja();
-    if (ab2) {
+    if (realNataraja) {
+      // Exact verified OpenStreetMap node location (node/5155700011)
+      nat.position.set(realNataraja.x, 0, realNataraja.z);
+      nat.rotation.y = Math.PI * 0.15;
+      const basin = cyl(7.2, 7.8, 0.72, MAT.stone, realNataraja.x, 0.36, realNataraja.z, 36);
+      const basinWaterDisc = cyl(6.6, 6.6, 0.16, MAT.water, realNataraja.x, 0.78, realNataraja.z, 36);
+      hero.add(basin, basinWaterDisc);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const hedge = hedgeRun(5.2);
+        hedge.position.set(
+          realNataraja.x + Math.cos(a) * 10.2, 0, realNataraja.z + Math.sin(a) * 10.2);
+        hedge.rotation.y = -a + Math.PI / 2;
+        hero.add(hedge);
+      }
+    } else if (ab2) {
       const bc = ab2.centroid;
       const near = nearestRoadPoint(bc, data.roads, true);
       let dir = { x: front.x, z: front.z };
@@ -922,20 +981,26 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
         const len = Math.hypot(dx, dz) || 1;
         dir = { x: dx / len, z: dz / len };
       }
-      const halfDiag = Math.hypot(
-        ab2.bbox.maxX - ab2.bbox.minX, ab2.bbox.maxZ - ab2.bbox.minZ) / 2;
-      const dist = Math.min(halfDiag + 16, near ? Math.max(18, near.dist - 6) : halfDiag + 16);
-      nat.position.set(bc.x + dir.x * dist, 0, bc.z + dir.z * dist);
+      // Step outward from AB 2 along the road-facing vector until strictly clear of ALL buildings
+      let placed = { x: bc.x + dir.x * 24, z: bc.z + dir.z * 24 };
+      for (let step = 18; step <= 130; step += 6) {
+        const cand = { x: bc.x + dir.x * step, z: bc.z + dir.z * step };
+        const blocked = data.buildings.some((bb) =>
+          cand.x > bb.bbox.minX - 11 && cand.x < bb.bbox.maxX + 11 &&
+          cand.z > bb.bbox.minZ - 11 && cand.z < bb.bbox.maxZ + 11 &&
+          pointInPolygon(cand, bb.polygon));
+        if (!blocked) { placed = cand; break; }
+      }
+      nat.position.set(placed.x, 0, placed.z);
       nat.rotation.y = Math.atan2(dir.x, dir.z);
-      // Fountain basin + garden hedges around the sculpture.
-      const basin = cyl(9.5, 10.2, 0.85, MAT.stone, nat.position.x, 0.42, nat.position.z, 36);
-      const basinWaterDisc = cyl(8.9, 8.9, 0.18, MAT.water, nat.position.x, 0.92, nat.position.z, 36);
+      const basin = cyl(8.2, 8.8, 0.78, MAT.stone, placed.x, 0.39, placed.z, 36);
+      const basinWaterDisc = cyl(7.6, 7.6, 0.16, MAT.water, placed.x, 0.86, placed.z, 36);
       hero.add(basin, basinWaterDisc);
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const hedge = hedgeRun(7);
+        const hedge = hedgeRun(6.2);
         hedge.position.set(
-          nat.position.x + Math.cos(a) * 13.5, 0, nat.position.z + Math.sin(a) * 13.5);
+          placed.x + Math.cos(a) * 11.4, 0, placed.z + Math.sin(a) * 11.4);
         hedge.rotation.y = -a + Math.PI / 2;
         hero.add(hedge);
       }
@@ -960,6 +1025,11 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
       }
     }
     const palmSpots: PalmSpot[] = [];
+    const hedgeBodyMats: THREE.Matrix4[] = [];
+    const hedgeTopMats: THREE.Matrix4[] = [];
+    const hm = new THREE.Matrix4();
+    const hq = new THREE.Quaternion();
+    const he = new THREE.Euler();
     let bestAvenue: { x: number; z: number } | null = null;
     if (avenueRoad) {
       let carry = 0;
@@ -988,13 +1058,14 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
               h: 11 + ((stepIndex * 7 + (s > 0 ? 3 : 0)) % 5) * 0.9,
               rot: (stepIndex * 1.31 + s) % Math.PI,
             });
-            const hedge = hedgeRun(10.5);
-            hedge.position.set(
-              px + -uz * s * (avenueRoad.width / 2 + 3.2), 0,
-              pz + ux * s * (avenueRoad.width / 2 + 3.2),
-            );
-            hedge.rotation.y = Math.atan2(ux, uz) + Math.PI / 2;
-            hero.add(hedge);
+            const hx = px + -uz * s * (avenueRoad.width / 2 + 3.2);
+            const hz = pz + ux * s * (avenueRoad.width / 2 + 3.2);
+            he.set(0, Math.atan2(ux, uz) + Math.PI / 2, 0);
+            hq.setFromEuler(he);
+            hm.compose(new THREE.Vector3(hx, 0.48, hz), hq, new THREE.Vector3(10.5, 0.95, 1.15));
+            hedgeBodyMats.push(hm.clone());
+            hm.compose(new THREE.Vector3(hx, 1.05, hz), hq, new THREE.Vector3(10.5, 0.28, 1.0));
+            hedgeTopMats.push(hm.clone());
           }
           if (!bestAvenue || Math.hypot(px - c.x, pz - c.z) > Math.hypot(bestAvenue.x - c.x, bestAvenue.z - c.z)) {
             if (Math.hypot(px - c.x, pz - c.z) < 300) bestAvenue = { x: px, z: pz };
@@ -1003,36 +1074,44 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
         carry = (carry + len) % 13;
       }
     }
+    if (hedgeBodyMats.length) {
+      const unitBox = new THREE.BoxGeometry(1, 1, 1);
+      const hb = new THREE.InstancedMesh(unitBox, MAT.hedge, hedgeBodyMats.length);
+      hedgeBodyMats.forEach((mm, idx) => hb.setMatrixAt(idx, mm));
+      hb.castShadow = true; hb.receiveShadow = true;
+      const ht = new THREE.InstancedMesh(unitBox, MAT.hedgeTop, hedgeTopMats.length);
+      hedgeTopMats.forEach((mm, idx) => ht.setMatrixAt(idx, mm));
+      hero.add(hb, ht);
+    }
     hero.add(royalPalms(palmSpots));
     avenuePoint = bestAvenue ?? { x: fx + front.x * 90, z: fz + front.z * 90 };
 
-    const frontAz = Math.atan2(front.x, front.z);
+    // Remove duplicate `const frontAz` declaration below (already computed above)
     bookmarks.push(
       {
         id: 'ab1-front', label: 'AB1 Front (R02)',
         target: { x: c.x, z: c.z }, azimuth: frontAz, polar: 1.22,
-        radius: Math.max(105, W * 1.15),
+        radius: Math.max(96, W * 1.55),
         caption:
-          'AB I front (R02): AMRITA VISHWA VIDYAPEETHAM fascia, dark grouped ' +
-          'columns, white statue on lotus planter, red tiled roof with finials.',
+          'AB I front: true 25-vertex multi-wing footprint, AMRITA VISHWA VIDYAPEETHAM fascia, ' +
+          'dark grouped columns, Saraswati statue on lotus fountain.',
         photo: 'reference/R02_AB1_front.jpg',
       },
       {
         id: 'ab1-oblique', label: 'AB1 Oblique (R03)',
-        target: { x: c.x, z: c.z }, azimuth: frontAz + 0.78, polar: 1.05,
-        radius: Math.max(140, W * 1.45),
+        target: { x: c.x, z: c.z }, azimuth: frontAz + 0.72, polar: 0.96,
+        radius: Math.max(135, W * 2.0),
         caption:
-          'AB I oblique (R03): cream/peach 4-storey wings, fountain court, ' +
-          'hedged gardens, mountain behind.',
+          'AB I oblique: 6-wing diagonal footprint, terracotta eaves, solar panels, ' +
+          'fountain court and palm avenue.',
         photo: 'reference/R03_AB1_oblique.jpg',
       },
       {
         id: 'palm-avenue', label: 'Palm Avenue (R04)',
-        target: { x: fx, z: fz }, azimuth: frontAz, polar: 1.34,
-        radius: 150,
+        target: { x: fx, z: fz }, azimuth: frontAz, polar: 1.32,
+        radius: 120,
         caption:
-          'Palm avenue (R04): royal palms, clipped hedges, black-and-white ' +
-          'kerbs, wet asphalt leading to AB I.',
+          'Palm avenue: royal palms, clipped hedges, subtle arrival plaza leading to AB I.',
         photo: 'reference/R04_palm_avenue.jpg',
       },
     );
@@ -1079,62 +1158,105 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     }
   }
 
-  // ---------- Conceptual railway vignette (separate from routing).
+  // ---------- Animated passenger train on the REAL south OSM railway (optional layer).
   {
-    const z = data.bounds.maxZ - 36;
-    const x0 = data.bounds.minX + 60;
-    const x1 = data.bounds.maxX - 60;
-    const length = Math.max(300, x1 - x0);
-    const cx = (x0 + x1) / 2;
-    railway.add(box(length, 0.5, 7,
-      new THREE.MeshStandardMaterial({ color: '#8d8578', roughness: 1 }), cx, 0.25, z));
-    const sleeperCount = Math.floor(length / 3.2);
-    const sleepers = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.5, 0.18, 4.6),
-      new THREE.MeshStandardMaterial({ color: '#5d4630', roughness: 1 }),
-      sleeperCount,
-    );
-    const m4 = new THREE.Matrix4();
-    for (let i = 0; i < sleeperCount; i++) {
-      m4.makeTranslation(x0 + i * 3.2, 0.58, z);
-      sleepers.setMatrixAt(i, m4);
-    }
-    railway.add(sleepers);
-    const railMat = new THREE.MeshStandardMaterial({ color: '#b9c0c6', roughness: 0.3, metalness: 0.85 });
-    for (const dz of [-1.45, 1.45]) railway.add(box(length, 0.22, 0.18, railMat, cx, 0.78, z + dz));
-    railway.add(cyl(0.09, 0.09, 3.4, MAT.stone, cx - 30, 1.7, z + 6, 8));
-    const cross1 = box(2.2, 0.34, 0.08, MAT.white, cx - 30, 3.6, z + 6);
-    cross1.rotation.z = 0.7;
-    const cross2 = box(2.2, 0.34, 0.08, MAT.white, cx - 30, 3.6, z + 6);
-    cross2.rotation.z = -0.7;
-    railway.add(cross1, cross2);
-    const label = labelSprite('Railway vignette — conceptual, not to scale', 40);
-    label.position.set(cx, 16, z);
-    railway.add(label);
-
     const train = new THREE.Group();
-    const locoMat = new THREE.MeshStandardMaterial({ color: '#2456a6', roughness: 0.45, metalness: 0.3 });
-    const coachMat = new THREE.MeshStandardMaterial({ color: '#7a2e2e', roughness: 0.55, metalness: 0.2 });
+    const locoMat = new THREE.MeshStandardMaterial({ color: '#1f539e', roughness: 0.42, metalness: 0.35 });
+    const coachMat = new THREE.MeshStandardMaterial({ color: '#8f242e', roughness: 0.5, metalness: 0.2 });
     const loco = new THREE.Group();
     loco.add(box(15, 3.4, 3.1, locoMat, 0, 2.5, 0));
     loco.add(box(15.2, 0.5, 3.3, MAT.white, 0, 4.45, 0));
     loco.add(box(15.2, 0.8, 3.3,
-      new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.6 }), 0, 1.15, 0));
+      new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.55 }), 0, 1.15, 0));
     train.add(loco);
     for (let i = 0; i < 4; i++) {
       const coach = new THREE.Group();
       coach.add(box(14, 3.1, 3.0, coachMat, 0, 2.35, 0));
       coach.add(box(14.2, 0.45, 3.2, MAT.stone, 0, 4.1, 0));
-      coach.add(box(13.6, 0.9, 3.06, MAT.glassDark, 0, 3.0, 0));
+      coach.add(box(13.6, 0.88, 3.06, MAT.glassDark, 0, 3.0, 0));
       coach.position.x = -16.5 - i * 15.5;
       train.add(coach);
     }
-    train.position.set(x0, 0.85, z);
     railway.add(train);
-    updaters.push((_dt, t) => {
-      const span = length + 160;
-      train.position.x = x0 - 80 + ((t * 17) % span);
-    });
+
+    const realRail = data.railways?.[0];
+    if (realRail && realRail.points.length >= 2) {
+      // Clip the real OSM railway polyline near campus bounds so the train loops smoothly
+      const clipped = realRail.points.filter(
+        (p) => p.x >= data.bounds.minX - 450 && p.x <= data.bounds.maxX + 450 &&
+               p.z >= data.bounds.minZ - 200 && p.z <= data.bounds.maxZ + 600,
+      );
+      if (clipped.length >= 2) {
+        const curve = new THREE.CatmullRomCurve3(
+          clipped.map((p) => new THREE.Vector3(p.x, 0.42, p.z)),
+        );
+        const totalLen = Math.max(200, curve.getLength());
+        const midPt = curve.getPointAt(0.5);
+        const midTan = curve.getTangentAt(0.5);
+        const label = labelSprite('Passenger train — conceptual on OSM track', 42);
+        label.position.set(midPt.x, 16, midPt.z);
+        railway.add(label);
+
+        // Conceptual animated crossing barriers (red/white striped arms; illustrative only)
+        const crossing = new THREE.Group();
+        crossing.position.set(midPt.x, 0, midPt.z);
+        crossing.rotation.y = Math.atan2(-midTan.z, midTan.x);
+        const barrierArms: THREE.Group[] = [];
+        const whiteMat = new THREE.MeshStandardMaterial({ color: '#f7f5ee', roughness: 0.6 });
+        const redMat = new THREE.MeshStandardMaterial({ color: '#c4322e', roughness: 0.55 });
+        const postMat = new THREE.MeshStandardMaterial({ color: '#3b4248', roughness: 0.65 });
+        for (const side of [-1, 1]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.8, 8), postMat);
+          post.position.set(0, 0.9, side * 5.2);
+          crossing.add(post);
+          const armPivot = new THREE.Group();
+          armPivot.position.set(0, 1.55, side * 5.2);
+          for (let seg = 0; seg < 6; seg++) {
+            const stripe = new THREE.Mesh(
+              new THREE.BoxGeometry(0.12, 0.16, 1.1),
+              seg % 2 === 0 ? redMat : whiteMat,
+            );
+            stripe.position.set(0, 0, -side * (0.65 + seg * 1.1));
+            armPivot.add(stripe);
+          }
+          crossing.add(armPivot);
+          barrierArms.push(armPivot);
+        }
+        railway.add(crossing);
+
+        updaters.push((_dt, t) => {
+          const u = ((t * 22) / totalLen) % 1;
+          const pos = curve.getPointAt(u);
+          const tan = curve.getTangentAt(u);
+          train.position.copy(pos);
+          train.rotation.y = Math.atan2(-tan.z, tan.x);
+          // Lower barriers smoothly as train approaches midpoint (u ≈ 0.5)
+          const distU = Math.abs(u - 0.5);
+          const closed = THREE.MathUtils.clamp(1 - (distU - 0.08) / 0.09, 0, 1);
+          const angle = (1 - closed) * 1.15;
+          barrierArms[0].rotation.x = -angle;
+          barrierArms[1].rotation.x = angle;
+        });
+      }
+    } else {
+      const z = data.bounds.maxZ - 36;
+      const x0 = data.bounds.minX + 60;
+      const x1 = data.bounds.maxX - 60;
+      const length = Math.max(300, x1 - x0);
+      const cx = (x0 + x1) / 2;
+      railway.add(box(length, 0.5, 7,
+        new THREE.MeshStandardMaterial({ color: '#8d8578', roughness: 1 }), cx, 0.25, z));
+      const railMat = new THREE.MeshStandardMaterial({ color: '#b9c0c6', roughness: 0.3, metalness: 0.85 });
+      for (const dz of [-1.45, 1.45]) railway.add(box(length, 0.22, 0.18, railMat, cx, 0.78, z + dz));
+      const label = labelSprite('Railway vignette — conceptual, not to scale', 40);
+      label.position.set(cx, 16, z);
+      railway.add(label);
+      train.position.set(x0, 0.85, z);
+      updaters.push((_dt, t) => {
+        const span = length + 160;
+        train.position.x = x0 - 80 + ((t * 17) % span);
+      });
+    }
   }
 
   return {

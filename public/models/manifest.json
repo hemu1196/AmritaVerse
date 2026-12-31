@@ -1,0 +1,108 @@
+{
+  "version": "5.4.0",
+  "models": [
+    {
+      "id": "landmark/pool-pavilion",
+      "name": "Amrita Aquatic Pavilion",
+      "file": "models/landmarks/pool-pavilion.glb",
+      "enabled": true,
+      "replacesName": "procedural-pool-pavilion",
+      "centerLocal": {
+        "x": -106.23,
+        "z": -308.14
+      },
+      "rotationY": 1.63391,
+      "heightM": 6.53,
+      "bytes": 44008,
+      "vertices": 1484,
+      "triangles": 696,
+      "status": "live-integrated (replaces procedural pavilion cleanly)",
+      "license": "Original AmritaVerse asset (OSM ODbL pool placement)"
+    },
+    {
+      "id": "ab1-footprint",
+      "name": "Academic Block 1 - School of Engineering",
+      "file": "models/academic/ab1-footprint.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": 338.43,
+        "z": 349.19
+      },
+      "rotationY": 0.0,
+      "heightM": 12.0,
+      "bytes": 12920,
+      "vertices": 369,
+      "triangles": 167,
+      "status": "offline-staged (procedural hero richer; awaiting Blender sculpt)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "ab2-courtyard",
+      "name": "Academic Block 2",
+      "file": "models/academic/ab2-courtyard.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": -129.58,
+        "z": -70.95
+      },
+      "rotationY": 0.0,
+      "heightM": 12.0,
+      "bytes": 15496,
+      "vertices": 483,
+      "triangles": 221,
+      "status": "offline-staged (procedural hero richer; awaiting Blender sculpt)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "ab3-academic",
+      "name": "Academic Block 3 - International school of Law",
+      "file": "models/academic/ab3-academic.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": -238.4,
+        "z": -298.85
+      },
+      "rotationY": 0.0,
+      "heightM": 12.0,
+      "bytes": 8000,
+      "vertices": 184,
+      "triangles": 88,
+      "status": "offline-staged (procedural hero richer; awaiting Blender sculpt)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "central-library",
+      "name": "Central Library",
+      "file": "models/academic/central-library.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": -64.16,
+        "z": -80.77
+      },
+      "rotationY": 0.0,
+      "heightM": 12.0,
+      "bytes": 43556,
+      "vertices": 1469,
+      "triangles": 699,
+      "status": "offline-staged (procedural hero richer; awaiting Blender sculpt)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "auditorium",
+      "name": "Auditorium",
+      "file": "models/academic/auditorium.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": 315.77,
+        "z": -99.41
+      },
+      "rotationY": 0.0,
+      "heightM": 12.0,
+      "bytes": 10272,
+      "vertices": 272,
+      "triangles": 116,
+      "status": "offline-staged (procedural hero richer; awaiting Blender sculpt)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    }
+  ]
+}

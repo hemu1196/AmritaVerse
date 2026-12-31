@@ -1,32 +1,34 @@
 /**
- * Structural reconstruction layer (2026-12-29): reusable procedural
- * architectural components instanced/merged over the real OSM footprints,
- * patchwork terrain texture, smoothed road geometry helpers, sports-court
- * detail, dense clustered vegetation and compound/railway context.
- * Original models/code only — reference screenshots were a quality
- * benchmark, never copied. Solar arrays / courtyards are labelled
- * plausible approximations where not photo-verified (see docs).
+ * Polygon-faithful structural reconstruction layer (AmritaVerse 4.0):
+ * reusable procedural architectural components instanced/merged directly
+ * along the REAL OpenStreetMap building footprint edges and strictly INSIDE
+ * the actual building polygons (no floating bounding-box slabs over concave
+ * courtyards like AB 2, AB 1, or Central Library!).
  */
 import * as THREE from 'three';
 import {
-  distanceToSegment, nearestRoadPoint, pointInPolygon,
+  distanceToSegment, pointInPolygon,
   type OsmBuilding, type OsmData,
 } from '../gis/osm';
 import type { LocalPoint } from '../gis/projection';
 import { isAcademicBlockOne } from '../data/confidence';
+import {
+  computeCourtyardHole, interiorAnchor, interiorGridPoints, polygonAreaM2, polygonEdges,
+  selectEntranceEdge,
+} from './polyGeom';
 
 export const COMPONENT_REGISTRY = [
-  { id: 'window-unit', kind: 'instanced', detail: 'frame + recess + reflective glass' },
+  { id: 'window-unit', kind: 'instanced', detail: 'recessed frame + sill + reflective glazing on true edges' },
   { id: 'column', kind: 'instanced', detail: 'round entrance/corridor column with capital' },
-  { id: 'railing-baluster', kind: 'instanced', detail: 'balcony balusters' },
-  { id: 'parapet', kind: 'merged', detail: 'roof parapet band per footprint edge' },
-  { id: 'floor-band', kind: 'merged', detail: 'peach floor separation bands' },
-  { id: 'roof-tile', kind: 'merged', detail: 'terracotta hip/skirt roofs' },
-  { id: 'solar-array', kind: 'instanced', detail: 'tilted dark PV panels (plausible, labelled)' },
-  { id: 'entrance-canopy', kind: 'merged', detail: 'canopy + steps + signage' },
-  { id: 'covered-corridor', kind: 'merged', detail: 'colonnaded ground corridor' },
-  { id: 'stair-bulkhead', kind: 'merged', detail: 'rooftop stair/lift structures + tanks' },
-  { id: 'courtyard', kind: 'merged', detail: 'hedged court, paving, benches' },
+  { id: 'railing-baluster', kind: 'instanced', detail: 'balcony balusters along facade edges' },
+  { id: 'parapet', kind: 'merged', detail: 'exact per-edge roof parapet band' },
+  { id: 'floor-band', kind: 'merged', detail: 'exact per-edge floor separation bands' },
+  { id: 'roof-tile', kind: 'merged', detail: 'terracotta hip/vaulted roofs' },
+  { id: 'solar-array', kind: 'instanced', detail: 'tilted PV panels strictly inside roof polygons (approx)' },
+  { id: 'entrance-canopy', kind: 'merged', detail: 'road-facing portico canopy + columns + steps + signage' },
+  { id: 'covered-corridor', kind: 'merged', detail: 'edge-aligned ground corridor' },
+  { id: 'stair-bulkhead', kind: 'merged', detail: 'rooftop stair/lift bulkheads + tanks anchored inside roof' },
+  { id: 'courtyard', kind: 'merged', detail: 'flower beds & benches outside entrance edges' },
 ] as const;
 
 export function seeded(seed: number) {
@@ -39,7 +41,7 @@ export function seeded(seed: number) {
   };
 }
 
-/** Deterministic terrain patch class: 0 grass, 1 dry grass, 2 soil, 3 lush. */
+/** Deterministic terrain patch class: 0 sunlit grass, 1 warm dry grass, 2 soft soil, 3 lush. */
 export function terrainPatch(x: number, z: number): number {
   const n =
     Math.sin(x * 0.011 + Math.sin(z * 0.007) * 2.1) *
@@ -96,10 +98,10 @@ export function orthoFrustum(radius: number, aspect: number) {
 
 export type LodLevel = 'near' | 'mid' | 'far';
 export function lodLevel(distance: number): LodLevel {
-  return distance < 420 ? 'near' : distance < 950 ? 'mid' : 'far';
+  return distance < 480 ? 'near' : distance < 1050 ? 'mid' : 'far';
 }
 
-/** Clearance test used by vegetation: outside buildings, off roads. */
+/** Clearance test used by vegetation: outside buildings, off roads, off pitches/pools/parking. */
 export function vegetationClear(
   x: number, z: number, data: OsmData, margin = 2.6,
 ): boolean {
@@ -107,6 +109,15 @@ export function vegetationClear(
     if (x > b.bbox.minX - margin && x < b.bbox.maxX + margin &&
         z > b.bbox.minZ - margin && z < b.bbox.maxZ + margin &&
         pointInPolygon({ x, z }, b.polygon)) return false;
+  }
+  for (const a of data.areas ?? []) {
+    if (a.kind === 'sports' || a.kind === 'water' || a.kind === 'parking') {
+      const xs = a.polygon.map((p) => p.x);
+      const zs = a.polygon.map((p) => p.z);
+      if (x >= Math.min(...xs) - 2 && x <= Math.max(...xs) + 2 &&
+          z >= Math.min(...zs) - 2 && z <= Math.max(...zs) + 2 &&
+          pointInPolygon({ x, z }, a.polygon)) return false;
+    }
   }
   for (const r of data.roads) {
     for (let i = 0; i < r.points.length - 1; i++) {
@@ -120,160 +131,180 @@ export function vegetationClear(
   return true;
 }
 
-/** Patchwork grass/dry-soil terrain texture (procedural, deterministic). */
+/** Smooth organic sunlit meadow & Coimbatore soil texture (no pixelated grid!). */
 export function makeTerrainTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 1024;
+  c.width = 512; c.height = 512;
   const g = c.getContext('2d')!;
-  const rand = seeded(20261229);
-  const palette = ['#6fa653', '#93a95c', '#a98a5f', '#4e8547'];
-  const cell = 16;
-  for (let y = 0; y < 1024; y += cell) {
-    for (let x = 0; x < 1024; x += cell) {
-      g.fillStyle = palette[terrainPatch(x * 2.2, y * 2.2)];
-      g.fillRect(x, y, cell, cell);
+  const rand = seeded(20261231);
+  // Bright sunlit lush tropical meadow base (matches Coimbatore/Kerala foothills)
+  g.fillStyle = '#9bc464';
+  g.fillRect(0, 0, 512, 512);
+  // Toroidal wrapped radial gradients so 512x512 tiles SEAMLESSLY with zero visible seams!
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const r = 24 + rand() * 72;
+    const roll = rand();
+    const rgba = roll < 0.38
+      ? 'rgba(116, 174, 72, 0.25)'
+      : roll < 0.72
+        ? 'rgba(164, 204, 98, 0.22)'
+        : 'rgba(198, 168, 108, 0.24)';
+    for (const ox of [-512, 0, 512]) {
+      for (const oy of [-512, 0, 512]) {
+        const cx = x + ox;
+        const cy = y + oy;
+        if (cx < -r || cx > 512 + r || cy < -r || cy > 512 + r) continue;
+        const grad = g.createRadialGradient(cx, cy, 2, cx, cy, r);
+        grad.addColorStop(0, rgba);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      }
     }
   }
-  for (let i = 0; i < 2600; i++) { // soft blotches / dry patches
-    const x = rand() * 1024;
-    const y = rand() * 1024;
-    const r = 8 + rand() * 52;
-    const grad = g.createRadialGradient(x, y, 1, x, y, r);
-    const dry = rand() > 0.45;
-    grad.addColorStop(0, dry ? 'rgba(176,148,96,0.30)' : 'rgba(62,116,54,0.30)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-  }
-  for (let i = 0; i < 24000; i++) { // grass speckle
-    const v = 70 + Math.floor(rand() * 80);
-    g.fillStyle = `rgba(${v * 0.55},${v + 30},${v * 0.45},0.5)`;
-    g.fillRect(rand() * 1024, rand() * 1024, 2, 3);
+  // Fine subtle grass grain
+  for (let i = 0; i < 12000; i++) {
+    const light = rand() > 0.5;
+    g.fillStyle = light ? 'rgba(218,236,164,0.16)' : 'rgba(84,122,58,0.15)';
+    g.fillRect(rand() * 512, rand() * 512, 2, 2);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 9);
+  tex.repeat.set(6, 6);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
 }
 
 // ---------------------------------------------------------------- materials
-const M = {
-  white: new THREE.MeshStandardMaterial({ color: '#f7f1e3', roughness: 0.82 }),
-  cream: new THREE.MeshStandardMaterial({ color: '#f0dcba', roughness: 0.9 }),
-  peach: new THREE.MeshStandardMaterial({ color: '#d98a5f', roughness: 0.9 }),
-  peachDark: new THREE.MeshStandardMaterial({ color: '#b96a44', roughness: 0.9 }),
-  terracotta: new THREE.MeshStandardMaterial({ color: '#a8502f', roughness: 0.94 }),
-  roofGrey: new THREE.MeshStandardMaterial({ color: '#8d8d89', roughness: 0.96 }),
-  solar: new THREE.MeshStandardMaterial({
-    color: '#16283e', roughness: 0.22, metalness: 0.55, envMapIntensity: 1.1,
-  }),
-  glass: new THREE.MeshStandardMaterial({
-    color: '#33566b', roughness: 0.14, metalness: 0.5, envMapIntensity: 1.2,
+function makeMaterials() {
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#2e5870', roughness: 0.14, metalness: 0.52, envMapIntensity: 1.25,
     emissive: '#ffca6a', emissiveIntensity: 0,
-  }),
-  frame: new THREE.MeshStandardMaterial({ color: '#fdfaf0', roughness: 0.8 }),
-  recess: new THREE.MeshStandardMaterial({ color: '#8a5a3c', roughness: 0.95 }),
-  hedge: new THREE.MeshStandardMaterial({ color: '#2c5a30', roughness: 1, flatShading: true }),
-  paving: new THREE.MeshStandardMaterial({ color: '#c9bda2', roughness: 0.96 }),
-  courtBlue: new THREE.MeshStandardMaterial({ color: '#27548c', roughness: 0.9 }),
-  courtGreen: new THREE.MeshStandardMaterial({ color: '#2e7d5b', roughness: 0.9 }),
-  courtRed: new THREE.MeshStandardMaterial({ color: '#9c4a38', roughness: 0.92 }),
-  line: new THREE.MeshBasicMaterial({ color: '#f7f3e6' }),
-  wall: new THREE.MeshStandardMaterial({ color: '#e8e2d2', roughness: 0.95 }),
-  rail: new THREE.MeshStandardMaterial({ color: '#5a5148', roughness: 0.6, metalness: 0.6 }),
-  sleeper: new THREE.MeshStandardMaterial({ color: '#4c3d2e', roughness: 1 }),
-  shadowDisc: new THREE.MeshBasicMaterial({
-    color: '#1d3319', transparent: true, opacity: 0.28, depthWrite: false,
-  }),
-};
-M.glass.name = 'lit-window';
+  });
+  glass.name = 'lit-window';
+  return {
+    white: new THREE.MeshStandardMaterial({ color: '#faf6ee', roughness: 0.8 }),
+    cream: new THREE.MeshStandardMaterial({ color: '#f3e3c6', roughness: 0.86 }),
+    peach: new THREE.MeshStandardMaterial({ color: '#df9468', roughness: 0.88 }),
+    peachDark: new THREE.MeshStandardMaterial({ color: '#c4754d', roughness: 0.88 }),
+    terracotta: new THREE.MeshStandardMaterial({ color: '#b85636', roughness: 0.9 }),
+    copper: new THREE.MeshStandardMaterial({ color: '#b86842', roughness: 0.55, metalness: 0.35 }),
+    roofGrey: new THREE.MeshStandardMaterial({ color: '#c4c2ba', roughness: 0.9 }),
+    solar: new THREE.MeshStandardMaterial({
+      color: '#1b3556', roughness: 0.2, metalness: 0.6, envMapIntensity: 1.25,
+    }),
+    solarFrame: new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: 0.45, metalness: 0.5 }),
+    glass,
+    frame: new THREE.MeshStandardMaterial({ color: '#fcfaf4', roughness: 0.78 }),
+    recess: new THREE.MeshStandardMaterial({ color: '#8f6044', roughness: 0.92 }),
+    hedge: new THREE.MeshStandardMaterial({ color: '#39703c', roughness: 0.95, flatShading: true }),
+    paving: new THREE.MeshStandardMaterial({ color: '#d8ceb9', roughness: 0.94 }),
+    gold: new THREE.MeshStandardMaterial({ color: '#d4a63a', roughness: 0.32, metalness: 0.75 }),
+    steel: new THREE.MeshStandardMaterial({ color: '#a8b1b8', roughness: 0.45, metalness: 0.65 }),
+  };
+}
 
-function box(
+function addBox(
   parent: THREE.Object3D, w: number, h: number, d: number,
-  mat: THREE.Material, x = 0, y = 0, z = 0, ry = 0,
+  mat: THREE.Material, x = 0, y = 0, z = 0, ry = 0, cast = true,
 ): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
   m.rotation.y = ry;
-  m.castShadow = true;
+  m.castShadow = cast;
   m.receiveShadow = true;
   parent.add(m);
   return m;
 }
 
-interface Frame {
-  cx: number; cz: number;
-  axis: { x: number; z: number }; front: { x: number; z: number };
-  w: number; d: number; rotY: number;
-}
-function frameOf(b: OsmBuilding, data: OsmData): Frame {
-  const c = b.centroid;
-  let axis = { x: 1, z: 0 };
-  let best = 0;
-  for (let i = 0; i < b.polygon.length; i++) {
-    const a = b.polygon[i];
-    const q = b.polygon[(i + 1) % b.polygon.length];
-    const len = Math.hypot(q.x - a.x, q.z - a.z);
-    if (len > best) { best = len; axis = { x: (q.x - a.x) / len, z: (q.z - a.z) / len }; }
-  }
-  let front = { x: -axis.z, z: axis.x };
-  const near = nearestRoadPoint(c, data.roads, true);
-  if (near && (near.point.x - c.x) * front.x + (near.point.z - c.z) * front.z < 0) {
-    front = { x: -front.x, z: -front.z };
-  }
-  const proj = b.polygon.map((p) => ({
-    u: (p.x - c.x) * axis.x + (p.z - c.z) * axis.z,
-    v: (p.x - c.x) * front.x + (p.z - c.z) * front.z,
-  }));
-  return {
-    cx: c.x, cz: c.z, axis, front,
-    w: Math.max(...proj.map((p) => p.u)) - Math.min(...proj.map((p) => p.u)),
-    d: Math.max(...proj.map((p) => p.v)) - Math.min(...proj.map((p) => p.v)),
-    rotY: Math.atan2(front.x, front.z),
-  };
+function signPlane(text: string, width: number, fg = '#4a2318', bg = '#faf6ee'): THREE.Mesh {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 144;
+  const g = c.getContext('2d')!;
+  g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = '#c89b3c'; g.lineWidth = 8;
+  g.strokeRect(4, 4, c.width - 8, c.height - 8);
+  g.fillStyle = fg;
+  g.font = '700 60px Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, c.width / 2, c.height / 2 + 2, c.width - 48);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(width, Math.min(2.4, width / 7.2)),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }),
+  );
 }
 
 type BuildingKind =
-  | 'ab2' | 'ab3' | 'ab4' | 'asb' | 'library' | 'hostel' | 'food'
-  | 'hall' | 'academic' | 'generic';
+  | 'ab2' | 'ab3' | 'ab4' | 'asb' | 'cir' | 'library'
+  | 'auditorium' | 'amriteshwari' | 'hostel' | 'canteen'
+  | 'gym' | 'worship' | 'guest-house' | 'academic' | 'generic';
+
 function kindOf(b: OsmBuilding): BuildingKind {
   const n = (b.name ?? '').toLowerCase();
   if (/academic block (2|ii)\b|\bab ?2\b/.test(n)) return 'ab2';
   if (/academic block (3|iii)\b|\bab ?3\b/.test(n)) return 'ab3';
   if (/academic block (4|iv)\b|\bab ?4\b/.test(n)) return 'ab4';
   if (/school of business|\basb\b/.test(n)) return 'asb';
+  if (/corporate and industry|\bcir\b/.test(n)) return 'cir';
   if (b.category === 'library' || /library/.test(n)) return 'library';
+  if (/amriteshwari/.test(n)) return 'amriteshwari';
+  if (/auditorium/.test(n)) return 'auditorium';
+  if (/guest house/.test(n)) return 'guest-house';
+  if (/gym|aroyga|arogya/.test(n)) return 'gym';
+  if (b.category === 'worship' || /shrine|temple|mandir/.test(n)) return 'worship';
   if (b.category === 'hostel') return 'hostel';
-  if (b.category === 'food') return 'food';
-  if (b.category === 'hall') return 'hall';
+  if (b.category === 'food') return 'canteen';
   if (b.category === 'academic') return 'academic';
   return 'generic';
 }
+
+const SIGN_LABELS: Partial<Record<BuildingKind, string>> = {
+  ab2: 'ACADEMIC BLOCK II',
+  ab3: 'ACADEMIC BLOCK III',
+  library: 'CENTRAL LIBRARY',
+  asb: 'AMRITA SCHOOL OF BUSINESS',
+  cir: 'CIR & PLACEMENTS',
+  auditorium: 'AUDITORIUM',
+  amriteshwari: 'AMRITESHWARI HALL',
+  'guest-house': 'AMRITA GUEST HOUSE',
+};
 
 export interface StructureLayer {
   group: THREE.Group;
   detail: THREE.Group;
   update: (t: number, cameraDistance: number) => void;
-  stats: { windows: number; columns: number; solarPanels: number; trees: number };
+  stats: { windows: number; columns: number; solarPanels: number; parapets: number; trees: number };
 }
 
 export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureLayer {
+  const M = makeMaterials();
   const group = new THREE.Group();
   const detail = new THREE.Group();
   group.add(detail);
-  const rand = seeded(987654);
-  const stats = { windows: 0, columns: 0, solarPanels: 0, trees: 0 };
+  const rand = seeded(20261230);
+  const stats = { windows: 0, columns: 0, solarPanels: 0, parapets: 0, trees: 0 };
 
-  // Collect instanced component transforms first.
-  const winMats: THREE.Matrix4[] = [];
+  // Instanced component transform buckets
+  const parapetMats: THREE.Matrix4[] = [];
+  const bandMats: THREE.Matrix4[] = [];
+  const pierMats: THREE.Matrix4[] = [];
+  const winFrameMats: THREE.Matrix4[] = [];
+  const winGlassMats: THREE.Matrix4[] = [];
   const colMats: THREE.Matrix4[] = [];
   const balMats: THREE.Matrix4[] = [];
   const solarMats: THREE.Matrix4[] = [];
+  const solarFrameMats: THREE.Matrix4[] = [];
+  const tankMats: THREE.Matrix4[] = [];
   const tmpM = new THREE.Matrix4();
   const tmpQ = new THREE.Quaternion();
   const tmpE = new THREE.Euler();
+
   const push = (
     list: THREE.Matrix4[], x: number, y: number, z: number,
     ry: number, sx = 1, sy = 1, sz = 1, rx = 0,
@@ -283,436 +314,475 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     tmpM.compose(new THREE.Vector3(x, y, z), tmpQ, new THREE.Vector3(sx, sy, sz));
     list.push(tmpM.clone());
   };
-  const localToWorld = (f: Frame, u: number, v: number) => ({
-    x: f.cx + f.axis.x * u + f.front.x * v,
-    z: f.cz + f.axis.z * u + f.front.z * v,
-  });
 
-  const major = data.buildings.filter((b) => !isAcademicBlockOne(b.name));
-  for (const b of major) {
+  const flowerCols = ['#cf5370', '#eca33c', '#eae5f4', '#b83c48'];
+  const flowerMats: THREE.Matrix4[] = [];
+  const flowerColors: THREE.Color[] = [];
+  const courtTreeMats: THREE.Matrix4[] = [];
+  const courtTrunkMats: THREE.Matrix4[] = [];
+  // Instanced per-material box buckets (eliminates ~550 separate static Mesh draw calls!)
+  const boxBuckets = new Map<THREE.Material, { mats: THREE.Matrix4[]; cast: boolean }>();
+  const addStaticBox = (
+    mat: THREE.Material, w: number, h: number, d: number,
+    wx: number, wy: number, wz: number, ry = 0, cast = false,
+  ) => {
+    let bucket = boxBuckets.get(mat);
+    if (!bucket) { bucket = { mats: [], cast }; boxBuckets.set(mat, bucket); }
+    else if (cast) bucket.cast = true;
+    tmpE.set(0, ry, 0, 'YXZ');
+    tmpQ.setFromEuler(tmpE);
+    tmpM.compose(new THREE.Vector3(wx, wy, wz), tmpQ, new THREE.Vector3(w, h, d));
+    bucket.mats.push(tmpM.clone());
+  };
+  const addLocalBox = (
+    ox: number, oz: number, rotY: number,
+    w: number, h: number, d: number,
+    mat: THREE.Material, lx: number, ly: number, lz: number, cast = false,
+  ) => {
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    addStaticBox(mat, w, h, d, ox + lx * c + lz * s, ly, oz - lx * s + lz * c, rotY, cast);
+  };
+  const nonHero = data.buildings.filter((b) => !isAcademicBlockOne(b.name));
+
+  for (const b of nonHero) {
     const kind = kindOf(b);
-    const f = frameOf(b, data);
-    const h = Math.max(6, b.height);
-    const floors = Math.max(2, Math.round(h / 3.3));
-    const isMajor = kind !== 'generic' || f.w * f.d > 900;
-    const model = new THREE.Group();
-    model.position.set(f.cx, 0, f.cz);
-    model.rotation.y = f.rotY;
-    detail.add(model);
+    const area = polygonAreaM2(b.polygon);
+    const h = Math.max(4.5, b.height);
+    const floors = Math.max(1, Math.round(h / 3.3));
+    const edges = polygonEdges(b.polygon);
+    if (!edges.length) continue;
 
-    const accent = kind === 'ab3' || kind === 'hostel' ? M.peach
-      : kind === 'library' || kind === 'asb' ? M.cream : M.peachDark;
-    // Floor separation bands + parapet + terrace edge.
-    for (let fl = 1; fl < floors; fl++) {
-      const y = (h / floors) * fl;
-      box(model, f.w + 0.35, 0.32, 0.35, accent, 0, y, f.d / 2 + 0.1);
-      box(model, f.w + 0.35, 0.32, 0.35, accent, 0, y, -f.d / 2 - 0.1);
-      box(model, 0.35, 0.32, f.d + 0.35, accent, f.w / 2 + 0.1, y, 0);
-      box(model, 0.35, 0.32, f.d + 0.35, accent, -f.w / 2 - 0.1, y, 0);
-    }
-    box(model, f.w + 0.5, 0.85, 0.45, M.white, 0, h + 0.42, f.d / 2 + 0.12);
-    box(model, f.w + 0.5, 0.85, 0.45, M.white, 0, h + 0.42, -f.d / 2 - 0.12);
-    box(model, 0.45, 0.85, f.d + 0.5, M.white, f.w / 2 + 0.12, h + 0.42, 0);
-    box(model, 0.45, 0.85, f.d + 0.5, M.white, -f.w / 2 - 0.12, h + 0.42, 0);
-    // Roof slab tone: weathered grey (screenshot) or terracotta for halls/food.
-    const roofMat = kind === 'hall' || kind === 'food' ? M.terracotta : M.roofGrey;
-    const slab = box(model, f.w * 0.985, 0.28, f.d * 0.985, roofMat, 0, h + 0.14, 0);
-    slab.castShadow = false;
+    const isMajor = kind !== 'generic' || area > 500;
+    const isAcademicOrHostel = [
+      'ab2', 'ab3', 'ab4', 'asb', 'cir', 'library', 'hostel', 'academic', 'guest-house',
+    ].includes(kind);
 
-    // Recessed window units on front/back/sides (instanced frame+glass).
-    if (isMajor) {
-      const cols = Math.max(3, Math.floor(f.w / 4.6));
-      for (let fl = 0; fl < floors; fl++) {
-        const y = 1.9 + fl * (h / floors);
-        for (let ci = 0; ci < cols; ci++) {
-          const u = -f.w / 2 + ((ci + 0.5) * f.w) / cols;
-          for (const side of [1, -1]) {
-            const p = localToWorld(f, u, side * (f.d / 2 + 0.16));
-            push(winMats, p.x, y, p.z, f.rotY + (side > 0 ? 0 : Math.PI));
-          }
-        }
-        const sideCols = Math.max(2, Math.floor(f.d / 4.6));
-        for (let ci = 0; ci < sideCols; ci++) {
-          const v = -f.d / 2 + ((ci + 0.5) * f.d) / sideCols;
-          for (const side of [1, -1]) {
-            const p = localToWorld(f, side * (f.w / 2 + 0.16), v);
-            push(winMats, p.x, y, p.z, f.rotY + side * Math.PI / 2);
-          }
-        }
-      }
-    }
-
-    // Entrance: canopy, columns, steps, covered corridor, signage band.
-    if (isMajor) {
-      const ew = Math.min(f.w * 0.42, 26);
-      box(model, ew + 3, 0.5, 5.2, M.terracotta, 0, 4.6, f.d / 2 + 2.4);
-      box(model, ew + 3, 0.9, 0.4, M.white, 0, 5.25, f.d / 2 + 4.9);
-      for (let i = 0; i < 4; i++) {
-        const u = -ew / 2 + (i * ew) / 3;
-        const p = localToWorld(f, u, f.d / 2 + 4.4);
-        push(colMats, p.x, 2.2, p.z, 0);
-      }
-      for (let s = 0; s < 3; s++) {
-        box(model, ew * 0.7, 0.22, 1.1, M.paving, 0, 0.11 + s * 0.2, f.d / 2 + 5.6 - s * 0.85);
-      }
-      // Covered corridor colonnade along the front (hostels/academic).
-      if (kind === 'hostel' || kind === 'academic' || kind === 'ab2' || kind === 'ab3' || kind === 'ab4') {
-        box(model, f.w * 0.92, 0.35, 3.2, M.peach, 0, 3.55, f.d / 2 + 1.7);
-        const n = Math.max(4, Math.floor(f.w / 7));
-        for (let i = 0; i <= n; i++) {
-          const u = -f.w * 0.46 + (i * f.w * 0.92) / n;
-          const p = localToWorld(f, u, f.d / 2 + 3.1);
-          push(colMats, p.x, 1.75, p.z, 0, 0.8, 0.8, 0.8);
-        }
-        // Balcony balusters on the top floor front.
-        const bn = Math.min(90, Math.floor(f.w / 1.1));
-        for (let i = 0; i < bn; i++) {
-          const u = -f.w * 0.44 + (i * f.w * 0.88) / Math.max(1, bn - 1);
-          const p = localToWorld(f, u, f.d / 2 + 0.85);
-          push(balMats, p.x, h - 1.15, p.z, 0);
-        }
-        box(model, f.w * 0.9, 0.16, 0.3, M.white, 0, h - 0.62, f.d / 2 + 0.85);
-      }
-    }
-
-    // Rooftop structures + solar arrays (plausible; AB3/ASB screenshot-led).
-    if (isMajor && f.w > 22 && f.d > 14) {
-      box(model, 7, 2.6, 6, M.cream, -f.w * 0.3, h + 1.55, -f.d * 0.22);
-      box(model, 5, 2.1, 5, M.white, f.w * 0.32, h + 1.3, f.d * 0.18);
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 2.2, 14), M.roofGrey);
-      tank.position.set(f.w * 0.18, h + 1.35, -f.d * 0.3);
-      tank.castShadow = true;
-      model.add(tank);
-      const rows = kind === 'ab3' ? 4 : kind === 'asb' || kind === 'academic' ? 3 : 2;
-      const perRow = Math.max(3, Math.floor(f.w / 9));
-      for (let r = 0; r < rows; r++) {
-        for (let i = 0; i < perRow; i++) {
-          const u = -f.w * 0.38 + (i * f.w * 0.76) / Math.max(1, perRow - 1);
-          const v = -f.d * 0.3 + r * (f.d * 0.6 / Math.max(1, rows - 1 || 1));
-          if (Math.abs(u + f.w * 0.3) < 6 && Math.abs(v + f.d * 0.22) < 5) continue;
-          const p = localToWorld(f, u, v);
-          push(solarMats, p.x, h + 1.05, p.z, f.rotY, 1, 1, 1, -0.32);
-        }
-      }
-    }
-
-    // Kind-specific silhouettes.
-    if (kind === 'ab4') {
-      // Round tower element + inner courtyard (screenshot-led, labelled).
-      const tower = new THREE.Mesh(
-        new THREE.CylinderGeometry(8.5, 9.2, h + 4, 22), M.cream,
+    // 1. Exact per-edge parapet walls (terracotta trim on AB-3/hostels/canteen, crisp cream elsewhere)
+    for (const e of edges) {
+      const ph = isMajor ? 0.95 : 0.55;
+      const matList = kind === 'ab3' || kind === 'hostel' || kind === 'ab2' || kind === 'canteen'
+        ? bandMats : parapetMats;
+      push(
+        matList,
+        e.mid.x + e.nx * 0.1, h + ph / 2, e.mid.z + e.nz * 0.1,
+        e.rotY, e.length + 0.35, ph, 0.45,
       );
-      tower.position.set(-f.w * 0.36, (h + 4) / 2, -f.d * 0.18);
-      tower.castShadow = true;
-      model.add(tower);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(9.3, 9.3, 0.8, 22), M.roofGrey);
-      cap.position.set(-f.w * 0.36, h + 4.4, -f.d * 0.18);
-      model.add(cap);
-      for (let fl = 0; fl < floors; fl++) {
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const p = localToWorld(
-            f,
-            -f.w * 0.36 + Math.sin(a) * 8.8,
-            -f.d * 0.18 + Math.cos(a) * 8.8,
+      stats.parapets++;
+    }
+
+    // 2. Exact per-edge floor separation bands & architectural piers
+    if (isMajor && floors >= 2) {
+      for (const e of edges) {
+        if (e.length < 3.5) continue;
+        for (let fl = 1; fl < floors; fl++) {
+          const y = (h / floors) * fl;
+          push(
+            bandMats,
+            e.mid.x + e.nx * 0.16, y, e.mid.z + e.nz * 0.16,
+            e.rotY, e.length + 0.25, 0.34, 0.32,
           );
-          push(winMats, p.x, 2.1 + fl * (h / floors), p.z, f.rotY + a, 0.85, 0.9, 1);
+        }
+        // Vertical peach piers on AB 3, AB 2, CIR, ASB, Library & long hostels
+        if (
+          (kind === 'ab3' || kind === 'ab2' || kind === 'library' || kind === 'cir' || kind === 'asb') &&
+          e.length >= 12
+        ) {
+          const pierSpacing = kind === 'ab3' ? 8.5 : 10.5;
+          const nPiers = Math.max(2, Math.floor(e.length / pierSpacing));
+          for (let i = 0; i <= nPiers; i++) {
+            const t = i / nPiers;
+            const px = e.a.x + (e.b.x - e.a.x) * t + e.nx * 0.22;
+            const pz = e.a.z + (e.b.z - e.a.z) * t + e.nz * 0.22;
+            push(pierMats, px, h / 2, pz, e.rotY, kind === 'ab3' ? 1.05 : 0.72, h, 0.48);
+          }
         }
       }
     }
-    if (kind === 'ab3') {
-      // Peach-banded long block: vertical peach piers between window bays.
-      const piers = Math.max(6, Math.floor(f.w / 9));
-      for (let i = 0; i <= piers; i++) {
-        const u = -f.w / 2 + (i * f.w) / piers;
-        box(model, 1.15, h, 0.55, M.peach, u, h / 2, f.d / 2 + 0.28);
-        box(model, 1.15, h, 0.55, M.peach, u, h / 2, -f.d / 2 - 0.28);
+
+    // 3. Recessed window units strictly aligned along EVERY real polygon edge
+    if (isMajor) {
+      const winSpacing = kind === 'ab3' || kind === 'library' ? 4.4 : 5.2;
+      const winCap = isSmall ? 8500 : 16000;
+      for (const e of edges) {
+        if (e.length < 5.5 || winFrameMats.length >= winCap) continue;
+        const cols = Math.max(1, Math.floor((e.length - 1.6) / winSpacing));
+        const usableLen = e.length - 2.0;
+        for (let fl = 0; fl < floors; fl++) {
+          const y = 1.9 + fl * (h / floors);
+          if (y > h - 1.0) continue;
+          for (let ci = 0; ci < cols; ci++) {
+            const frac = cols === 1 ? 0.5 : (ci + 0.5) / cols;
+            const u = -usableLen / 2 + frac * usableLen;
+            const wx = e.mid.x + e.tx * u;
+            const wz = e.mid.z + e.tz * u;
+            const wScale = kind === 'ab3' ? 1.15 : kind === 'library' ? 1.25 : 0.95;
+            push(winFrameMats, wx + e.nx * 0.12, y, wz + e.nz * 0.12, e.rotY, wScale, 1, 1);
+            push(winGlassMats, wx + e.nx * 0.22, y, wz + e.nz * 0.22, e.rotY, wScale, 1, 1);
+          }
+        }
       }
     }
-    if (kind === 'hostel' && f.w > 34) {
-      // Courtyard court in front: hedges, paving, benches, flower beds.
-      const cw = Math.min(f.w * 0.8, 64);
-      box(model, cw, 0.14, 13, M.paving, 0, 0.07, f.d / 2 + 10);
-      box(model, cw, 0.95, 1.1, M.hedge, 0, 0.48, f.d / 2 + 16.2);
+
+    // 4. Landmark-specific entrance portico, signage, columns, balconies & roofs
+    const entrance = selectEntranceEdge(b.polygon, b.centroid, data.roads, 14);
+    if (entrance && (kind !== 'generic' || area > 950)) {
+      const ew = Math.min(entrance.length * 0.55, kind === 'ab2' || kind === 'ab3' || kind === 'library' ? 32 : 20);
+      const porchD = kind === 'ab2' || kind === 'ab3' || kind === 'library' ? 6.2 : 4.4;
+      const porchH = Math.min(h * 0.45, kind === 'library' || kind === 'auditorium' ? 6.2 : 4.9);
+
+      const porch = new THREE.Group();
+      porch.position.set(entrance.mid.x, 0, entrance.mid.z);
+      porch.rotation.y = entrance.rotY;
+
+      // Canopy slab + white fascia band
+      const roofMat = kind === 'canteen' || kind === 'worship' || kind === 'amriteshwari' ? M.terracotta : M.white;
+      const ex = entrance.mid.x;
+      const ez = entrance.mid.z;
+      const er = entrance.rotY;
+      addLocalBox(ex, ez, er, ew + 2.4, 0.65, porchD, roofMat, 0, porchH, porchD / 2, true);
+      addLocalBox(ex, ez, er, ew + 2.6, 1.1, 0.42, M.white, 0, porchH + 0.72, porchD - 0.18, false);
+
+      // Fascia signage on named landmark buildings (only sign plane stays a textured Mesh)
+      const signText = SIGN_LABELS[kind] ?? (b.name && area > 950 ? b.name.toUpperCase().slice(0, 26) : null);
+      if (signText) {
+        const sMesh = signPlane(signText, Math.min(ew * 0.92, 24));
+        const sc = Math.cos(er), ss = Math.sin(er);
+        sMesh.position.set(ex + (porchD + 0.08) * ss, porchH + 0.72, ez + (porchD + 0.08) * sc);
+        sMesh.rotation.y = er;
+        detail.add(sMesh);
+      }
+
+      // Entrance steps + dark glass doorway recess (instanced!)
+      for (let s = 0; s < 3; s++) {
+        addLocalBox(ex, ez, er, ew * 0.72 - s * 1.2, 0.22, 1.0, M.paving, 0, 0.11 + s * 0.2, porchD + 0.9 - s * 0.75, false);
+      }
+      addLocalBox(ex, ez, er, ew * 0.85, Math.max(2.8, porchH - 0.4), 0.35, M.glass, 0, (porchH - 0.4) / 2, 0.18, false);
+
+      // Portico columns (instanced)
+      const colCount = Math.max(2, Math.min(6, Math.round(ew / 5.2) + 1));
+      for (let i = 0; i < colCount; i++) {
+        const u = -ew / 2 + (i * ew) / Math.max(1, colCount - 1);
+        const wx = ex + entrance.tx * u + entrance.nx * (porchD - 0.75);
+        const wz = ez + entrance.tz * u + entrance.nz * (porchD - 0.75);
+        push(colMats, wx, porchH / 2, wz, 0, 0.95, porchH / 4.4, 0.95);
+      }
+
+      // Flanking flower beds (instanced hedges + ONE instanced blossom mesh!)
+      if (isAcademicOrHostel && entrance.length > 20) {
+        for (const side of [-1, 1]) {
+          const bx = side * (ew / 2 + 4.2);
+          if (Math.abs(bx) < entrance.length / 2 + 2) {
+            addLocalBox(ex, ez, er, 6.2, 0.48, 2.0, M.hedge, bx, 0.24, 2.4, false);
+            const fCol = new THREE.Color(flowerCols[(b.id.length + (side > 0 ? 1 : 0)) % flowerCols.length]);
+            const sc = Math.cos(er), ss = Math.sin(er);
+            for (let i = 0; i < 6; i++) {
+              const lx = bx - 2.3 + i * 0.92;
+              const lz = 2.4 + (i % 2 ? 0.35 : -0.35);
+              push(flowerMats, ex + lx * sc + lz * ss, 0.62, ez - lx * ss + lz * sc, 0);
+              flowerColors.push(fCol);
+            }
+          }
+        }
+      }
+      // Subtle top-floor balcony railing along the entrance facade
+      if (isAcademicOrHostel && entrance.length > 18) {
+        const bn = Math.min(36, Math.floor(entrance.length / 1.8));
+        for (let i = 0; i < bn; i++) {
+          const u = -entrance.length * 0.44 + (i * entrance.length * 0.88) / Math.max(1, bn - 1);
+          push(
+            balMats,
+            ex + entrance.tx * u + entrance.nx * 0.62,
+            h - 0.9,
+            ez + entrance.tz * u + entrance.nz * 0.62,
+            0,
+          );
+        }
+        addLocalBox(ex, ez, er, entrance.length * 0.88, 0.14, 0.24, M.white, 0, h - 0.35, 0.62, false);
+      }
+      void porch;
+    }
+
+    // 5. Landmark-specific ROOF ARCHITECTURE strictly anchored inside the real footprint!
+    const anchor = interiorAnchor(b.polygon, b.centroid, 14);
+    if (kind === 'library' && anchor.clearance >= 6) {
+      // Shallow stepped copper/terracotta dome safely centred inside the 43-vertex Library roof!
+      const rDome = Math.min(13, Math.max(6.5, anchor.clearance * 0.72));
+      const drum = new THREE.Mesh(
+        new THREE.CylinderGeometry(rDome * 1.04, rDome * 1.08, 2.2, 28),
+        M.cream,
+      );
+      drum.position.set(anchor.point.x, h + 1.1, anchor.point.z);
+      drum.castShadow = true; drum.receiveShadow = true;
+      detail.add(drum);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(rDome, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        M.copper,
+      );
+      dome.scale.set(1, 0.56, 1);
+      dome.position.set(anchor.point.x, h + 2.1, anchor.point.z);
+      dome.castShadow = true;
+      detail.add(dome);
+      const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.45, 2.4, 10), M.gold);
+      finial.position.set(anchor.point.x, h + 2.1 + rDome * 0.56 + 1.1, anchor.point.z);
+      detail.add(finial);
+    } else if (kind === 'ab2' && entrance) {
+      // Twin peach stair towers anchored safely just INSIDE the entrance wing!
       for (const side of [-1, 1]) {
-        box(model, 1.1, 0.95, 13, M.hedge, side * cw / 2, 0.48, f.d / 2 + 10);
-        for (let i = 0; i < 3; i++) {
-          box(model, 2.3, 0.14, 0.6, M.peachDark, side * (cw / 2 - 2.4), 0.52, f.d / 2 + 6 + i * 4);
+        const u = side * Math.min(entrance.length * 0.34, 16);
+        const tx = entrance.mid.x + entrance.tx * u - entrance.nx * 3.6;
+        const tz = entrance.mid.z + entrance.tz * u - entrance.nz * 3.6;
+        if (!pointInPolygon({ x: tx, z: tz }, b.polygon)) continue;
+        addBox(detail, 6.8, 3.6, 6.8, M.peach, tx, h + 1.8, tz, entrance.rotY);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(5.2, 3.1, 4), M.terracotta);
+        cap.rotation.y = entrance.rotY + Math.PI / 4;
+        cap.position.set(tx, h + 5.15, tz);
+        cap.castShadow = true;
+        detail.add(cap);
+      }
+    } else if ((kind === 'auditorium' || kind === 'amriteshwari') && entrance) {
+      // Ribbed bright silver-white barrel roof framed by terracotta gable eaves (REF-04)
+      const edgesSorted = [...edges].sort((a, b2) => b2.length - a.length);
+      const mainEdge = edgesSorted[0];
+      const wLen = mainEdge.length;
+      const dSpan = Math.max(12, Math.min(38, area / Math.max(12, wLen)));
+      const roofCol = kind === 'auditorium' ? M.steel : M.terracotta;
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(dSpan * 0.46, dSpan * 0.46, wLen * 0.88, 28, 1, false, 0, Math.PI),
+        roofCol,
+      );
+      barrel.rotation.order = 'YXZ';
+      barrel.rotation.y = mainEdge.rotY;
+      barrel.rotation.z = Math.PI / 2;
+      barrel.scale.set(0.32, 1, 1);
+      barrel.position.set(anchor.point.x, h + 0.25, anchor.point.z);
+      barrel.castShadow = true;
+      detail.add(barrel);
+      // Terracotta fascia eaves along both long sides
+      for (const side of [-1, 1]) {
+        const ex = anchor.point.x + mainEdge.nx * side * (dSpan * 0.44);
+        const ez = anchor.point.z + mainEdge.nz * side * (dSpan * 0.44);
+        addBox(detail, 2.2, 0.55, wLen * 0.94, M.terracotta, ex, h + 0.45, ez, mainEdge.rotY + Math.PI / 2);
+      }
+    } else if (kind === 'cir' && anchor.clearance >= 8) {
+      // CIR grand central glazed skylight atrium (REF-04)
+      const rot = entrance?.rotY ?? 0;
+      const sw = Math.min(26, anchor.clearance * 1.15);
+      const sd = Math.min(14, anchor.clearance * 0.72);
+      addBox(detail, sw + 1.4, 0.9, sd + 1.4, M.white, anchor.point.x, h + 0.45, anchor.point.z, rot);
+      const sky = new THREE.Mesh(
+        new THREE.BoxGeometry(sw, 0.45, sd),
+        new THREE.MeshStandardMaterial({ color: '#6ba5cc', roughness: 0.16, metalness: 0.48 }),
+      );
+      sky.position.set(anchor.point.x, h + 1.05, anchor.point.z);
+      sky.rotation.y = rot;
+      detail.add(sky);
+      for (let m = -2; m <= 2; m++) {
+        addBox(detail, 0.35, 0.55, sd + 0.2, M.white,
+          anchor.point.x + Math.cos(rot) * (m * sw * 0.2), h + 1.12, anchor.point.z - Math.sin(rot) * (m * sw * 0.2), rot);
+      }
+    } else if (kind === 'hostel' && area >= 2100 && anchor.clearance >= 14) {
+      // REAL open-air courtyard punched out in osmWorld.ts — add inner parapets,
+      // terracotta sloped coping eaves, and GROUND-LEVEL courtyard trees (zero rooftop turf!).
+      const court = computeCourtyardHole(b.polygon, 10.5, 14);
+      if (court) {
+        const innerEdges = polygonEdges(court.hole);
+        for (const e of innerEdges) {
+          push(parapetMats, e.mid.x, h + 0.45, e.mid.z, e.rotY, e.length + 0.35, 0.9, 0.42);
+          push(bandMats, e.mid.x - e.nx * 0.12, h + 0.92, e.mid.z - e.nz * 0.12, e.rotY, e.length + 0.45, 0.28, 0.95);
         }
+        const cc = Math.cos(court.rotY), ss = Math.sin(court.rotY);
+        for (const sx of [-0.26, 0.26]) for (const sz of [-0.24, 0.24]) {
+          const lx = sx * court.width;
+          const lz = sz * court.depth;
+          const tx = court.cx + lx * cc + lz * ss;
+          const tz = court.cz - lx * ss + lz * cc;
+          push(courtTrunkMats, tx, 1.5, tz, 0, 1, 1, 1);
+          push(courtTreeMats, tx, 3.6, tz, 0, 1.15, 0.95, 1.15);
+        }
+      }
+    } else if (kind === 'canteen') {
+      // Terracotta pitched pavilion cap inside roof
+      const rCap = new THREE.Mesh(new THREE.ConeGeometry(Math.min(14, Math.max(6, anchor.clearance * 1.1)), 3.2, 4), M.terracotta);
+      rCap.rotation.y = Math.PI / 4 + (entrance?.rotY ?? 0);
+      rCap.position.set(anchor.point.x, h + 1.6, anchor.point.z);
+      rCap.castShadow = true;
+      detail.add(rCap);
+    } else if (kind === 'worship') {
+      // Stepped South-Indian shrine spire (vimana/shikhara)
+      const shBase = Math.min(6, Math.max(2.6, anchor.clearance * 0.8));
+      for (let tier = 0; tier < 3; tier++) {
+        const s = shBase * (1 - tier * 0.25);
+        addBox(detail, s * 1.8, 1.4, s * 1.8, tier % 2 ? M.cream : M.terracotta, anchor.point.x, h + 0.7 + tier * 1.4, anchor.point.z);
+      }
+      const kalasha = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.8, 10), M.gold);
+      kalasha.position.set(anchor.point.x, h + 5.2, anchor.point.z);
+      detail.add(kalasha);
+    } else if (isAcademicOrHostel && anchor.clearance >= 6) {
+      // Rooftop stair bulkhead + overhead water tank safely inside the footprint
+      const rot = entrance?.rotY ?? 0;
+      addBox(detail, 5.8, 2.5, 4.8, M.cream, anchor.point.x, h + 1.25, anchor.point.z, rot);
+      const tx = anchor.point.x + Math.cos(rot) * Math.min(6.5, anchor.clearance * 0.5);
+      const tz = anchor.point.z - Math.sin(rot) * Math.min(6.5, anchor.clearance * 0.5);
+      if (pointInPolygon({ x: tx, z: tz }, b.polygon)) {
+        push(tankMats, tx, h + 1.2, tz, 0, 1, 1, 1);
+      }
+    }
+
+    // 6. Tilted rooftop PV solar arrays — STRICTLY INSIDE the real polygon!
+    if (isAcademicOrHostel && area >= 800 && kind !== 'library' && kind !== 'cir' && !(kind === 'hostel' && area >= 2200)) {
+      const rot = entrance?.rotY ?? 0;
+      const spacingU = kind === 'ab3' ? 5.6 : 7.8;
+      const spacingV = kind === 'ab3' ? 3.8 : 5.8;
+      const edgeMargin = kind === 'ab3' ? 4.2 : 4.6;
+      const pts = interiorGridPoints(b.polygon, spacingU, spacingV, edgeMargin, rot);
+      const maxPanels = kind === 'ab3' ? 96 : kind === 'ab2' ? 60 : 32;
+      let count = 0;
+      for (const p of pts) {
+        if (count >= maxPanels) break;
+        if (Math.hypot(p.x - anchor.point.x, p.z - anchor.point.z) < 5.5) continue;
+        push(solarMats, p.x, h + 0.98, p.z, 0, 1, 1, 1, 0.34);
+        push(solarFrameMats, p.x, h + 0.92, p.z, 0, 1, 1, 1, 0.34);
+        count++;
       }
     }
   }
 
-  // Instanced components.
+  // ---- Helper to create instanced meshes cleanly
   const makeInstanced = (
-    geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[],
+    geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], cast = true,
   ) => {
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, mats.length));
     mats.forEach((mm, i) => mesh.setMatrixAt(i, mm));
     mesh.count = mats.length;
-    mesh.castShadow = true;
+    mesh.castShadow = cast;
     mesh.receiveShadow = true;
     detail.add(mesh);
     return mesh;
   };
-  // Window unit: recess frame (slightly larger, behind) + glass pane.
-  makeInstanced(new THREE.BoxGeometry(2.15, 2.5, 0.22), M.recess, winMats);
-  const glassMats = winMats.map((mm) => {
-    const m2 = mm.clone();
-    const pos = new THREE.Vector3().setFromMatrixPosition(m2);
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3();
-    m2.decompose(pos, q, s);
-    const fwd = new THREE.Vector3(0, 0, 0.14).applyQuaternion(q);
-    pos.add(fwd);
-    m2.compose(pos, q, s);
-    return m2;
-  });
-  makeInstanced(new THREE.BoxGeometry(1.8, 2.15, 0.16), M.glass, glassMats);
-  stats.windows = winMats.length;
-  const colGeo = new THREE.CylinderGeometry(0.34, 0.42, 4.4, 12);
-  makeInstanced(colGeo, M.white, colMats);
-  stats.columns = colMats.length;
-  makeInstanced(new THREE.CylinderGeometry(0.09, 0.13, 1.05, 7), M.white, balMats);
-  makeInstanced(new THREE.BoxGeometry(6.4, 0.16, 3.1), M.solar, solarMats);
-  stats.solarPanels = solarMats.length;
 
-  // ---- Sports detail: courts, pool deck, benches.
-  const sports = data.areas.filter((a) => a.kind === 'sports');
-  const courtMats = [M.courtBlue, M.courtGreen, M.courtRed];
-  sports.slice(0, 6).forEach((area, idx) => {
-    const xs = area.polygon.map((p) => p.x);
-    const zs = area.polygon.map((p) => p.z);
-    const w = Math.max(...xs) - Math.min(...xs);
-    const d = Math.max(...zs) - Math.min(...zs);
-    if (w < 26 || d < 18) return;
-    const court = new THREE.Group();
-    court.position.set(area.centroid.x, 0, area.centroid.z);
-    const cw = Math.min(30, w * 0.42);
-    const cd = Math.min(17, d * 0.42);
-    const slab = box(court, cw, 0.12, cd, courtMats[idx % 3], 0, 0.16, 0);
-    slab.castShadow = false;
-    box(court, cw, 0.05, 0.22, M.line, 0, 0.24, 0).castShadow = false;
-    box(court, 0.22, 0.05, cd, M.line, 0, 0.24, 0).castShadow = false;
-    const circle = new THREE.Mesh(new THREE.RingGeometry(2.7, 2.92, 30), M.line);
-    circle.rotation.x = -Math.PI / 2;
-    circle.position.y = 0.24;
-    court.add(circle);
-    for (const side of [-1, 1]) {
-      box(court, 0.22, 0.05, cd, M.line, side * (cw / 2 - 0.3), 0.24, 0).castShadow = false;
-      box(court, cw, 0.05, 0.22, M.line, 0, 0.24, side * (cd / 2 - 0.3)).castShadow = false;
-    }
-    detail.add(court);
-  });
-  // Pool deck + lane lines on large water areas.
-  for (const area of data.areas.filter((a) => a.kind === 'water')) {
-    const xs = area.polygon.map((p) => p.x);
-    const zs = area.polygon.map((p) => p.z);
-    const w = Math.max(...xs) - Math.min(...xs);
-    const d = Math.max(...zs) - Math.min(...zs);
-    if (w < 24 || d < 14) continue;
-    const pool = new THREE.Group();
-    pool.position.set(area.centroid.x, 0, area.centroid.z);
-    box(pool, w + 5, 0.3, d + 5, M.paving, 0, 0.05, 0).castShadow = false;
-    box(pool, w, 0.34, d, new THREE.MeshStandardMaterial({
-      color: '#2fa8dd', roughness: 0.12, metalness: 0.1, envMapIntensity: 1.2,
-    }), 0, 0.22, 0).castShadow = false;
-    const lanes = Math.max(4, Math.floor(Math.min(w, d) / 2.6));
-    for (let i = 1; i < lanes; i++) {
-      const alongX = w >= d;
-      const off = -Math.min(w, d) / 2 + (i * Math.min(w, d)) / lanes;
-      const line = alongX
-        ? box(pool, w - 1, 0.05, 0.18, M.courtRed, 0, 0.42, off)
-        : box(pool, 0.18, 0.05, d - 1, M.courtRed, off, 0.42, 0);
-      line.castShadow = false;
-    }
-    detail.add(pool);
-  }
-
-  // ---- Dense clustered vegetation + flower beds + contact shadows.
-  const vegGroup = new THREE.Group();
-  group.add(vegGroup);
-  const spots: { x: number; z: number; s: number; kind: number }[] = [];
-  const target = isSmall ? 1500 : 2600;
-  let attempts = 0;
-  while (spots.length < target && attempts < target * 16) {
-    attempts++;
-    // Cluster centres bias: pick a random building/area anchor then scatter.
-    let x: number;
-    let z: number;
-    if (rand() < 0.62 && data.buildings.length) {
-      const b = data.buildings[Math.floor(rand() * data.buildings.length)];
-      const a = rand() * Math.PI * 2;
-      const r = 16 + rand() * 85;
-      x = b.centroid.x + Math.cos(a) * r;
-      z = b.centroid.z + Math.sin(a) * r;
-    } else {
-      x = data.bounds.minX + rand() * (data.bounds.maxX - data.bounds.minX);
-      z = data.bounds.minZ + rand() * (data.bounds.maxZ - data.bounds.minZ);
-    }
-    if (!vegetationClear(x, z, data)) continue;
-    spots.push({ x, z, s: 0.75 + rand() * 1.25, kind: Math.floor(rand() * 4) });
-  }
-  stats.trees = spots.length;
-  const byKind = [0, 1, 2, 3].map((k) => spots.filter((p) => p.kind === k));
-  const swayMeshes: THREE.InstancedMesh[] = [];
-  const addInstanced = (
-    geo: THREE.BufferGeometry, mat: THREE.Material,
-    list: typeof spots, y: (s: number) => number, scaleY = 1,
-  ) => {
-    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
-    const col = new THREE.Color();
-    list.forEach((p, i) => {
-      tmpE.set(0, rand() * Math.PI * 2, 0);
-      tmpQ.setFromEuler(tmpE);
-      tmpM.compose(
-        new THREE.Vector3(p.x, y(p.s), p.z), tmpQ,
-        new THREE.Vector3(p.s, p.s * scaleY, p.s),
-      );
-      mesh.setMatrixAt(i, tmpM);
-      col.setHSL(0.27 + rand() * 0.06, 0.48, 0.24 + rand() * 0.14);
-      mesh.setColorAt(i, col);
-    });
-    mesh.count = list.length;
-    mesh.castShadow = true;
-    vegGroup.add(mesh);
-    return mesh;
-  };
-  // Broadleaf canopy (two stacked blobs via one geometry scale), coconut
-  // palms, conical trees, bushes.
-  swayMeshes.push(addInstanced(
-    new THREE.IcosahedronGeometry(2.9, 1),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }),
-    byKind[0], (s) => 5.6 * s, 0.92,
-  ));
-  addInstanced(
-    new THREE.CylinderGeometry(0.2, 0.34, 4.6, 6),
-    new THREE.MeshStandardMaterial({ color: '#6d4a32', roughness: 1 }),
-    byKind[0], (s) => 2.3 * s,
-  );
-  swayMeshes.push(addInstanced(
-    new THREE.ConeGeometry(2.5, 7.5, 8),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }),
-    byKind[1], (s) => 5.4 * s,
-  ));
-  // Coconut palms: curved-look trunk + frond star (cone flattened).
-  addInstanced(
-    new THREE.CylinderGeometry(0.15, 0.28, 9.5, 7),
-    new THREE.MeshStandardMaterial({ color: '#8a7f6d', roughness: 1 }),
-    byKind[2], (s) => 4.75 * s,
-  );
-  swayMeshes.push(addInstanced(
-    new THREE.ConeGeometry(3.6, 2.2, 9),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }),
-    byKind[2], (s) => 9.9 * s, 0.7,
-  ));
-  addInstanced(
-    new THREE.IcosahedronGeometry(1.25, 1),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }),
-    byKind[3], (s) => 0.85 * s, 0.8,
-  );
-  // Contact shadow discs under every plant (cheap AO grounding).
-  const discs = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(2.6, 18), M.shadowDisc, Math.max(1, spots.length),
-  );
-  spots.forEach((p, i) => {
-    tmpE.set(-Math.PI / 2, 0, 0);
-    tmpQ.setFromEuler(tmpE);
-    tmpM.compose(
-      new THREE.Vector3(p.x, 0.06, p.z), tmpQ,
-      new THREE.Vector3(p.s, p.s, p.s),
+  makeInstanced(new THREE.BoxGeometry(1, 1, 1), M.white, parapetMats, true);
+  makeInstanced(new THREE.BoxGeometry(1, 1, 1), M.peach, bandMats, false);
+  makeInstanced(new THREE.BoxGeometry(1, 1, 1), M.peach, pierMats, true);
+  makeInstanced(new THREE.BoxGeometry(2.1, 2.35, 0.2), M.recess, winFrameMats, false);
+  makeInstanced(new THREE.BoxGeometry(1.78, 2.02, 0.16), M.glass, winGlassMats, false);
+  makeInstanced(new THREE.CylinderGeometry(0.32, 0.4, 4.4, 12), M.white, colMats, true);
+  makeInstanced(new THREE.CylinderGeometry(0.08, 0.11, 1.0, 6), M.white, balMats, false);
+  makeInstanced(new THREE.BoxGeometry(4.8, 0.14, 2.5), M.solar, solarMats, false);
+  makeInstanced(new THREE.BoxGeometry(5.05, 0.1, 2.72), M.solarFrame, solarFrameMats, false);
+  makeInstanced(new THREE.CylinderGeometry(1.5, 1.5, 2.1, 14), M.steel, tankMats, true);
+  if (flowerMats.length) {
+    const flMesh = makeInstanced(
+      new THREE.IcosahedronGeometry(0.32, 0),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
+      flowerMats, false,
     );
-    discs.setMatrixAt(i, tmpM);
-  });
-  discs.count = spots.length;
-  vegGroup.add(discs);
-  // Flower beds near major entrances.
-  const flowerCols = ['#c94f6d', '#e9a13b', '#e6e2f2', '#b83a48'];
-  data.buildings
-    .filter((b) => ['academic', 'library', 'hall', 'hostel'].includes(b.category))
-    .slice(0, 40)
-    .forEach((b, bi) => {
-      const f = frameOf(b, data);
-      for (const side of [-1, 1]) {
-        const bed = new THREE.Group();
-        const p = localToWorld(f, side * Math.min(f.w * 0.3, 18), f.d / 2 + 7.5);
-        bed.position.set(p.x, 0, p.z);
-        bed.rotation.y = f.rotY;
-        box(bed, 9, 0.5, 2.2, M.hedge, 0, 0.25, 0);
-        const fm = new THREE.MeshStandardMaterial({
-          color: flowerCols[(bi + (side > 0 ? 1 : 0)) % flowerCols.length], roughness: 0.9,
-        });
-        for (let i = 0; i < 12; i++) {
-          const fl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), fm);
-          fl.position.set(-4 + i * 0.72, 0.62, (i % 2 ? 0.45 : -0.45));
-          bed.add(fl);
-        }
-        detail.add(bed);
+    flowerColors.forEach((col, i) => flMesh.setColorAt(i, col));
+  }
+  if (courtTrunkMats.length) {
+    makeInstanced(
+      new THREE.CylinderGeometry(0.16, 0.24, 3.0, 6),
+      new THREE.MeshStandardMaterial({ color: '#6b4d34', roughness: 0.96 }),
+      courtTrunkMats, false,
+    );
+  }
+  if (courtTreeMats.length) {
+    makeInstanced(
+      new THREE.SphereGeometry(2.05, 9, 7),
+      new THREE.MeshStandardMaterial({ color: '#3f7d3a', roughness: 0.88 }),
+      courtTreeMats, true,
+    );
+  }
+  const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  for (const [mat, bucket] of boxBuckets) {
+    if (bucket.mats.length) makeInstanced(unitBoxGeo, mat, bucket.mats, bucket.cast);
+  }
+
+  // ---- Generalized decorative campus perimeter wall (convex hull of real OSM features,
+  // +36 m buffer, automatic openings wherever drivable roads cross — illustrative, non-security).
+  {
+    const hullPts: LocalPoint[] = [];
+    for (const b of data.buildings) {
+      for (const p of b.polygon) hullPts.push(p);
+    }
+    for (const a of data.areas ?? []) {
+      if (a.kind === 'sports' || a.kind === 'water') {
+        for (const p of a.polygon) hullPts.push(p);
       }
-    });
-
-  // ---- Compound wall (approximate, labelled) + southern railway context.
-  const wallGroup = new THREE.Group();
-  const { minX, maxX, minZ, maxZ } = data.bounds;
-  const inset = 26;
-  const wallSeg = (x1: number, z1: number, x2: number, z2: number) => {
-    const len = Math.hypot(x2 - x1, z2 - z1);
-    const seg = box(
-      wallGroup, len, 2.1, 0.5, M.wall,
-      (x1 + x2) / 2, 1.05, (z1 + z2) / 2,
-      -Math.atan2(z2 - z1, x2 - x1),
-    );
-    seg.castShadow = false;
-  };
-  wallSeg(minX + inset, minZ + inset, maxX - inset, minZ + inset);
-  wallSeg(minX + inset, maxZ - inset, maxX - inset, maxZ - inset);
-  wallSeg(minX + inset, minZ + inset, minX + inset, maxZ - inset);
-  wallSeg(maxX - inset, minZ + inset, maxX - inset, maxZ - inset);
-  group.add(wallGroup);
-  const railGroup = new THREE.Group();
-  const railZ = maxZ + 34;
-  for (const dz of [-2.2, 2.2]) {
-    for (const dx of [-0.75, 0.75]) {
-      box(railGroup, maxX - minX + 500, 0.22, 0.18, M.rail,
-        (minX + maxX) / 2, 0.32, railZ + dz + dx).castShadow = false;
     }
-  }
-  const sleeperCount = Math.floor((maxX - minX + 500) / 3.2);
-  const sleepers = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.5, 0.16, 5.6), M.sleeper, sleeperCount * 2,
-  );
-  let si = 0;
-  for (const dz of [-2.2, 2.2]) {
-    for (let i = 0; i < sleeperCount; i++) {
-      tmpE.set(0, 0, 0);
-      tmpQ.setFromEuler(tmpE);
-      tmpM.compose(
-        new THREE.Vector3(minX - 250 + i * 3.2, 0.14, railZ + dz), tmpQ,
-        new THREE.Vector3(1, 1, 1),
+    if (hullPts.length >= 6) {
+      // Andrew's monotone chain convex hull
+      const sorted = [...hullPts].sort((p, q) => p.x - q.x || p.z - q.z);
+      const cross = (o: LocalPoint, a: LocalPoint, b: LocalPoint) =>
+        (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+      const lower: LocalPoint[] = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+      }
+      const upper: LocalPoint[] = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+      }
+      const rawHull = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+      const cx = rawHull.reduce((s, p) => s + p.x, 0) / rawHull.length;
+      const cz = rawHull.reduce((s, p) => s + p.z, 0) / rawHull.length;
+      const hull = rawHull.map((p) => {
+        const dx = p.x - cx, dz = p.z - cz;
+        const l = Math.hypot(dx, dz) || 1;
+        return { x: p.x + (dx / l) * 36, z: p.z + (dz / l) * 36 };
+      });
+      const wallMats: THREE.Matrix4[] = [];
+      const capMats: THREE.Matrix4[] = [];
+      const pillarMats: THREE.Matrix4[] = [];
+      const drivableSegs = data.roads.filter((r) => r.drivable).flatMap((r) =>
+        r.points.slice(0, -1).map((p, i) => ({ a: p, b: r.points[i + 1], w: r.width })),
       );
-      sleepers.setMatrixAt(si++, tmpM);
+      const clearOfRoad = (x: number, z: number) =>
+        !drivableSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 5.5);
+
+      for (let i = 0; i < hull.length; i++) {
+        const a = hull[i];
+        const b = hull[(i + 1) % hull.length];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 6) continue;
+        const steps = Math.max(1, Math.round(len / 16));
+        const segLen = len / steps;
+        const ry = Math.atan2(dx, dz);
+        for (let k = 0; k < steps; k++) {
+          const t0 = k / steps, t1 = (k + 1) / steps;
+          const mx = a.x + dx * ((t0 + t1) / 2);
+          const mz = a.z + dz * ((t0 + t1) / 2);
+          if (!clearOfRoad(mx, mz)) continue;
+          push(wallMats, mx, 1.25, mz, ry, 0.82, 2.5, segLen - 0.12);
+          push(capMats, mx, 2.58, mz, ry, 1.05, 0.28, segLen + 0.08);
+          const px = a.x + dx * t0;
+          const pz = a.z + dz * t0;
+          if (clearOfRoad(px, pz)) push(pillarMats, px, 1.5, pz, ry, 1.15, 3.0, 1.15);
+        }
+      }
+      if (wallMats.length) {
+        makeInstanced(unitBoxGeo, M.white, wallMats, false);
+        makeInstanced(unitBoxGeo, M.frame, capMats, false);
+        makeInstanced(unitBoxGeo, M.cream, pillarMats, false);
+      }
     }
   }
-  railGroup.add(sleepers);
-  box(railGroup, maxX - minX + 500, 0.1, 11,
-    new THREE.MeshStandardMaterial({ color: '#9a8a72', roughness: 1 }),
-    (minX + maxX) / 2, 0.02, railZ).castShadow = false;
-  group.add(railGroup);
+
+  stats.windows = winFrameMats.length;
+  stats.columns = colMats.length;
+  stats.solarPanels = solarMats.length;
+  void rand;
 
   let lastLod: LodLevel = 'near';
-  const update = (t: number, cameraDistance: number) => {
-    // Cheap foliage sway: whole-canopy micro-rotation, phase by mesh.
-    swayMeshes.forEach((mesh, i) => {
-      mesh.rotation.z = Math.sin(t * 0.7 + i * 1.7) * 0.006;
-      mesh.rotation.x = Math.cos(t * 0.55 + i) * 0.005;
-    });
+  const update = (_t: number, cameraDistance: number) => {
     const lod = lodLevel(cameraDistance);
     if (lod !== lastLod) {
       lastLod = lod;
-      // Far: hide fine detail (windows/columns stay in merged silhouettes
-      // via facade texture); near/mid: full structural detail.
       detail.visible = lod !== 'far';
-      discs.visible = lod === 'near';
     }
   };
 
