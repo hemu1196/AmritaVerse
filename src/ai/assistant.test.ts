@@ -58,3 +58,85 @@ describe('on-device campus assistant', () => {
     expect(ta.action).toMatchObject({ type: 'route', toId: 'lib' });
   });
 });
+
+describe('verified real OSM building-name alias normalization', () => {
+  const realOsmPlaces: AssistantPlace[] = [
+    { id: 'w-ab1', name: 'Academic Block 1 - School of Engineering', category: 'academic', aliases: ['AB-1'] },
+    { id: 'w-ab2', name: 'Academic Block 2', category: 'academic', aliases: ['AB-2'] },
+    { id: 'w-ab3', name: 'Academic Block 3 - International school of Law', category: 'academic', aliases: ['AB-3'] },
+    { id: 'w-lg', name: 'Amrita Library Garden', category: 'library', aliases: ['Amrita Library Garden'] },
+    { id: 'w-lib', name: 'Central Library', category: 'library', aliases: ['Library'] },
+    { id: 'w-asb', name: 'Amrita School of Business', category: 'academic', aliases: ['ASB'] },
+    { id: 'w-cir', name: 'Corporate and Industry Relations', category: 'academic', aliases: ['CIR'] },
+    { id: 'w-pool', name: 'Amrita University Pool', category: 'sports', aliases: ['Pool'] },
+    { id: 'w-mai', name: 'Maitheyi Bhavanam', category: 'hostel', aliases: ['Maitheyi'] },
+    { id: 'w-aga', name: 'Agasthya Bhavanam', category: 'hostel', aliases: ['Agasthya'] },
+    { id: 'w-gau', name: 'Gauthama Bhavanam', category: 'hostel', aliases: ['Gauthama'] },
+    { id: 'w-nat', name: 'Natarajar statue', category: 'other', aliases: ['Natarajar'] },
+    { id: 'w-sar', name: 'Saraswati Statue', category: 'other', aliases: ['Saraswati'] },
+    { id: 'w-mba', name: 'MBA Canteen', category: 'food', aliases: ['MBA Canteen'] },
+    { id: 'w-itc', name: 'IT Canteen', category: 'food', aliases: ['IT Canteen'] },
+    { id: 'w-mc', name: 'Main Canteen', category: 'food', aliases: ['Canteen'] },
+  ];
+  const realCtx = { places: realOsmPlaces, isReal: true, fromId: 'w-lib' };
+
+  it.each([
+    ['Where is AB1?', 'w-ab1'],
+    ['Where is AB-1?', 'w-ab1'],
+    ['Where is AB I?', 'w-ab1'],
+    ['Where is AB-I?', 'w-ab1'],
+    ['Where is Academic Block 1?', 'w-ab1'],
+    ['Where is Academic Block I?', 'w-ab1'],
+    ['Where is AB2?', 'w-ab2'],
+    ['Where is AB-2?', 'w-ab2'],
+    ['Where is AB II?', 'w-ab2'],
+    ['Where is Academic Block 2?', 'w-ab2'],
+    ['Where is Academic Block II?', 'w-ab2'],
+    ['Where is AB3?', 'w-ab3'],
+    ['Where is AB-3?', 'w-ab3'],
+    ['Where is AB III?', 'w-ab3'],
+    ['Where is AB-III?', 'w-ab3'],
+    ['Where is Academic Block 3?', 'w-ab3'],
+    ['Where is Academic Block III?', 'w-ab3'],
+    ['Where is ASB?', 'w-asb'],
+    ['Where is CIR?', 'w-cir'],
+    ['Where is the swimming pool?', 'w-pool'],
+    ['Where is Mythreyi Bhavanam?', 'w-mai'],
+    ['Where is Maithreyi?', 'w-mai'],
+    ['Where is Agastya?', 'w-aga'],
+    ['Where is Gautama?', 'w-gau'],
+    ['Where is Nataraja statue?', 'w-nat'],
+    ['Where is Saraswathi statue?', 'w-sar'],
+    ['Where is IT Canteen?', 'w-itc'],
+    ['Where is MBA Canteen?', 'w-mba'],
+    ['Where is the canteen?', 'w-mc'],
+  ])('normalizes "%s" -> %s', (query, expectedId) => {
+    const r = askAssistant(query, realCtx);
+    expect(r.action).toEqual({ type: 'focus', placeId: expectedId });
+    expect(r.confidence).toBe('directory');
+    expect(r.citations.length).toBeGreaterThan(0);
+  });
+
+  it('prioritizes Central Library over Amrita Library Garden when asking for the library', () => {
+    const r = askAssistant('How do I reach the library?', realCtx);
+    expect(r.action).toMatchObject({ type: 'route', toId: 'w-lib' });
+  });
+
+  it('does not hallucinate a wrong academic block when AB IV / AB4 is absent', () => {
+    for (const q of ['Where is AB4?', 'Where is AB-4?', 'Where is AB IV?', 'Where is Academic Block 4?']) {
+      const r = askAssistant(q, realCtx);
+      expect(r.confidence).toBe('unknown');
+      expect(r.action).toEqual({ type: 'none' });
+    }
+  });
+
+  it('resolves AB IV / AB4 when present in the directory', () => {
+    const withAb4 = {
+      ...realCtx,
+      places: [...realOsmPlaces, { id: 'w-ab4', name: 'Academic Block 4', category: 'academic', aliases: ['AB-4'] }],
+    };
+    for (const q of ['Where is AB4?', 'Where is AB-4?', 'Where is AB IV?', 'Where is Academic Block IV?']) {
+      expect(askAssistant(q, withAb4).action).toEqual({ type: 'focus', placeId: 'w-ab4' });
+    }
+  });
+});

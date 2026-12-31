@@ -9,6 +9,7 @@ interface CampusInfoWidgetProps {
   placesCount: number;
   environmentLabel: string;
   isReal: boolean;
+  osmSource?: 'live' | 'cache' | 'snapshot';
 }
 
 function formatIstTime(): string {
@@ -30,9 +31,19 @@ export default function CampusInfoWidget({
   placesCount,
   environmentLabel,
   isReal,
+  osmSource,
 }: CampusInfoWidgetProps) {
   const [open, setOpen] = useState(true);
   const [istTime, setIstTime] = useState(formatIstTime);
+
+  const weatherSub = weather
+    ? `${weather.label} · ${weather.source === 'cache' ? 'Cached' : 'Live'}`
+    : 'Weather offline';
+  const osmTag = osmSource === 'cache'
+    ? 'OSM · Cached'
+    : osmSource === 'snapshot'
+      ? 'OSM · Snapshot'
+      : 'OSM · Live';
 
   useEffect(() => {
     const id = setInterval(() => setIstTime(formatIstTime()), 30000);
@@ -70,7 +81,7 @@ export default function CampusInfoWidget({
         <div className="cw-tile">
           <span className="cw-ico"><IconSun size={16} /></span>
           <strong className="cw-val">{weather ? `${weather.tempC}°C` : '--'}</strong>
-          <small className="cw-lbl">{weather ? `${weather.label} · Live` : 'Weather offline'}</small>
+          <small className="cw-lbl">{weatherSub}</small>
         </div>
         <div className="cw-tile">
           <strong className="cw-val">{istTime}</strong>
@@ -84,7 +95,7 @@ export default function CampusInfoWidget({
       </div>
       <p className="campus-widget-meta">
         {isReal
-          ? `${buildingsCount} buildings · ${roadsCount} roads · ${placesCount} places (OSM)`
+          ? `${buildingsCount} buildings · ${roadsCount} roads · ${placesCount} places (${osmTag})`
           : 'Schematic fallback (offline)'}
         {' · '}
         <span>{environmentLabel}</span>

@@ -1,12 +1,17 @@
 /**
  * Live Coimbatore weather via Open-Meteo (free, zero API key, CORS-enabled).
- * Returns null when offline or unreachable so the UI honestly shows "Unavailable".
+ * Caches successful readings for 15 minutes in localStorage and returns null
+ * when offline with no recent cache so the UI honestly shows "Weather offline".
  */
 export interface LiveWeather {
   tempC: number;
   label: string;
   fetchedAt: string;
+  source?: 'live' | 'cache';
 }
+
+const WEATHER_CACHE_KEY = 'amritaverse-weather-v1';
+const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const WMO_LABELS: Record<number, string> = {
   0: 'Clear',
@@ -31,24 +36,56 @@ export function weatherLabel(code: number): string {
   return WMO_LABELS[code] ?? 'Fair';
 }
 
-export async function fetchCoimbatoreWeather(): Promise<LiveWeather | null> {
+function readWeatherCache(): LiveWeather | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(WEATHER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { at?: number; weather?: LiveWeather };
+    if (
+      typeof parsed.at === 'number' &&
+      Date.now() - parsed.at < WEATHER_CACHE_TTL_MS &&
+      parsed.weather &&
+      typeof parsed.weather.tempC === 'number' &&
+      Number.isFinite(parsed.weather.tempC)
+    ) {
+      return { ...parsed.weather, source: 'cache' };
+    }
+  } catch { /* ignore cache read failures */ }
+  return null;
+}
+
+export async function fetchCoimbatoreWeather(
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 5_000,
+): Promise<LiveWeather | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const url =
       'https://api.open-meteo.com/v1/forecast?latitude=10.9036&longitude=76.8997&current=temperature_2m,weather_code&timezone=Asia%2FKolkata';
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return null;
+    const res = await fetchImpl(url, { signal: controller.signal });
+    if (!res.ok) return readWeatherCache();
     const data = (await res.json()) as {
       current?: { temperature_2m?: number; weather_code?: number; time?: string };
     };
     const temp = data.current?.temperature_2m;
     const code = data.current?.weather_code;
-    if (typeof temp !== 'number' || !Number.isFinite(temp)) return null;
-    return {
+    if (typeof temp !== 'number' || !Number.isFinite(temp) || temp < -10 || temp > 60) {
+      return readWeatherCache();
+    }
+    const weather: LiveWeather = {
       tempC: Math.round(temp),
       label: typeof code === 'number' ? weatherLabel(code) : 'Fair',
       fetchedAt: data.current?.time ?? new Date().toISOString(),
+      source: 'live',
     };
+    try {
+      globalThis.localStorage?.setItem(WEATHER_CACHE_KEY, JSON.stringify({ at: Date.now(), weather }));
+    } catch { /* quota — ignore */ }
+    return weather;
   } catch {
-    return null;
+    return readWeatherCache();
+  } finally {
+    clearTimeout(timer);
   }
 }

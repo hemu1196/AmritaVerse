@@ -102,6 +102,8 @@ export interface OsmRailway {
   points: LocalPoint[];
 }
 
+export type OsmSourceKind = 'live' | 'cache' | 'snapshot';
+
 export interface OsmData {
   buildings: OsmBuilding[];
   roads: OsmRoad[];
@@ -110,6 +112,7 @@ export interface OsmData {
   railways?: OsmRailway[];
   fetchedAt: string;
   endpoint: string;
+  sourceKind?: OsmSourceKind;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
@@ -137,22 +140,42 @@ const CACHE_KEY = 'amritaverse-osm-v2';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_URL = 'geojson/amrita-osm-snapshot.json';
 
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  input: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Fetch real OSM geometry: checks 24h localStorage cache, then tries Overpass
- * mirrors, then falls back to the verified bundled OSM snapshot
+ * mirrors (with bounded timeout), then falls back to stale local cache (if any)
+ * and finally the verified bundled OSM snapshot
  * (public/geojson/amrita-osm-snapshot.json, © OpenStreetMap contributors, ODbL).
  * Throws only when every source fails (caller shows schematic fallback).
  */
 export async function fetchOsmCampus(
   fetchImpl: typeof fetch = fetch,
-  timeoutMs = 20_000,
+  timeoutMs = 6_000,
 ): Promise<OsmData> {
+  let staleCached: OsmData | null = null;
   try {
     const raw = globalThis.localStorage?.getItem(CACHE_KEY);
     if (raw) {
       const cached = JSON.parse(raw) as { at: number; data: OsmData };
-      if (Date.now() - cached.at < CACHE_TTL_MS && cached.data.buildings.length > 0) {
-        return cached.data;
+      if (cached?.data && Array.isArray(cached.data.buildings) && cached.data.buildings.length > 0) {
+        if (Date.now() - cached.at < CACHE_TTL_MS) {
+          return { ...cached.data, sourceKind: 'cache' };
+        }
+        staleCached = { ...cached.data, sourceKind: 'cache' };
       }
     }
   } catch { /* cache is best-effort */ }
@@ -160,21 +183,26 @@ export async function fetchOsmCampus(
   const query = overpassQuery();
   let lastError: unknown = null;
   for (const endpoint of OVERPASS_MIRRORS) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(query)}`,
-        signal: controller.signal,
-      });
+      const res = await fetchWithTimeout(
+        fetchImpl,
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+        },
+        timeoutMs,
+      );
       if (!res.ok) throw new Error(`Overpass ${endpoint} returned HTTP ${res.status}`);
       const json = (await res.json()) as OverpassResponse;
       if (!Array.isArray(json.elements) || json.elements.length === 0) {
         throw new Error(`Overpass ${endpoint} returned no elements`);
       }
-      const data = parseOsm(json, endpoint, new Date().toISOString());
+      const data: OsmData = {
+        ...parseOsm(json, endpoint, new Date().toISOString()),
+        sourceKind: 'live',
+      };
       if (data.buildings.length === 0) throw new Error('OSM response contained no buildings');
       try {
         globalThis.localStorage?.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data }));
@@ -182,18 +210,21 @@ export async function fetchOsmCampus(
       return data;
     } catch (err) {
       lastError = err;
-    } finally {
-      clearTimeout(timer);
     }
   }
+  // If Overpass mirrors fail/timeout, reuse stale cached OSM data before static snapshot.
+  if (staleCached) return staleCached;
   // Fallback to verified bundled OpenStreetMap snapshot (ODbL).
   try {
-    const res = await fetchImpl(SNAPSHOT_URL);
+    const res = await fetchWithTimeout(fetchImpl, SNAPSHOT_URL, undefined, timeoutMs);
     if (res.ok) {
       const json = (await res.json()) as OverpassResponse;
       if (Array.isArray(json.elements) && json.elements.length > 0) {
         const stamped = json.osm3s?.timestamp_osm_base ?? '2026-12-30T07:23:09Z';
-        return parseOsm(json, 'Bundled OSM snapshot (ODbL)', stamped);
+        return {
+          ...parseOsm(json, 'Bundled OSM snapshot (ODbL)', stamped),
+          sourceKind: 'snapshot',
+        };
       }
     }
   } catch (err) {
