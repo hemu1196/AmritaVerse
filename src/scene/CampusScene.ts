@@ -458,25 +458,29 @@ export class CampusScene {
       const pos: number[] = [];
       const cols: number[] = [];
       const idx: number[] = [];
-      const lowCol = new THREE.Color('#689460');
+      const lowCol = new THREE.Color('#3f6438');
       const highCol = new THREE.Color(color);
+      const rockCol = new THREE.Color('#6b6e66');
       const tmp = new THREE.Color();
       for (let i = 0; i <= segs; i++) {
         const u = i / segs;
         const a = arcStart + u * arcSpan;
         const taper = Math.sin(u * Math.PI);
         const ridgeNoise =
-          0.55 +
-          0.25 * Math.sin(a * 5.0 + phase) +
-          0.14 * Math.sin(a * 11.0 + phase * 1.7) +
-          0.08 * Math.cos(a * 19.0 - phase * 0.9);
+          0.52 +
+          0.26 * Math.sin(a * 6.0 + phase) +
+          0.16 * Math.sin(a * 13.0 + phase * 1.7) +
+          0.11 * Math.cos(a * 23.0 - phase * 0.9) +
+          0.06 * Math.sin(a * 39.0 + phase * 2.3);
         for (let j = 0; j <= radial; j++) {
           const v = j / radial;
           const r = innerR + (outerR - innerR) * v;
-          const profile = Math.sin(v * Math.PI);
-          const h = Math.max(-2, taper * profile * peakH * ridgeNoise - 4);
+          const profile = Math.pow(Math.sin(v * Math.PI), 0.78);
+          const crag = 1 + 0.12 * Math.sin(a * 29.0 + v * 7.5 + phase);
+          const h = Math.max(-2, taper * profile * peakH * ridgeNoise * crag - 4);
           pos.push(Math.cos(a) * r, h, Math.sin(a) * r);
-          tmp.copy(lowCol).lerp(highCol, Math.min(1, Math.max(0, v * 0.9 + h / (peakH * 1.2))));
+          tmp.copy(lowCol).lerp(highCol, Math.min(1, Math.max(0, v * 0.85 + h / (peakH * 1.1))));
+          if (h > peakH * 0.48) tmp.lerp(rockCol, Math.min(0.45, (h - peakH * 0.48) / (peakH * 0.45)));
           cols.push(tmp.r, tmp.g, tmp.b);
         }
       }
@@ -502,12 +506,12 @@ export class CampusScene {
       this.scene.add(mesh);
     };
 
-    // Foreground forested foothills (well clear of campus: 2.1–3.2 km!)
-    makeRidge(2100, 3250, 290, '#5a825c', 0.4, Math.PI * 0.52, Math.PI * 1.25);
-    // Main Western Ghats mountain range (west -> northwest -> north, 2.8–4.5 km)
-    makeRidge(2850, 4550, 560, '#6e8f9e', 2.1, Math.PI * 0.38, Math.PI * 1.56);
+    // Foreground forested foothills (rich dark Coimbatore emerald-olive, 2.0–3.2 km)
+    makeRidge(2050, 3250, 340, '#3a5d3d', 0.4, Math.PI * 0.52, Math.PI * 1.32);
+    // Main Western Ghats mountain range (west -> northwest -> north, 2.75–4.5 km)
+    makeRidge(2750, 4550, 640, '#446368', 2.1, Math.PI * 0.36, Math.PI * 1.58);
     // Distant misty Palakkad Gap / Nilgiri peaks (3.8–5.6 km)
-    makeRidge(3850, 5650, 680, '#8ba8b8', 3.4, -Math.PI * 0.15, Math.PI * 2.1);
+    makeRidge(3850, 5650, 760, '#5e7e92', 3.4, -Math.PI * 0.15, Math.PI * 2.1);
   }
 
   private buildRoads() {
@@ -1086,8 +1090,8 @@ export class CampusScene {
     this.polar = 0.88;
     this.azimuth = 0.56;
     this.tween = null;
-    (this.scene.fog as THREE.Fog).near = 1750;
-    (this.scene.fog as THREE.Fog).far = 6200;
+    (this.scene.fog as THREE.Fog).near = 2350;
+    (this.scene.fog as THREE.Fog).far = 7600;
     const sc = this.sun.shadow.camera;
     sc.left = -1150; sc.right = 1150; sc.top = 1150; sc.bottom = -1150; sc.far = 2600;
     sc.updateProjectionMatrix();

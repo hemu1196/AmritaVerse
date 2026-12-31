@@ -256,10 +256,14 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     const roll = outer * (22 + 18 * Math.sin(x * 0.0021) * Math.cos(z * 0.0019) + 10 * Math.sin((x + z) * 0.0038));
     const h = roll + west * west * 190 + west * north * 140;
     gPos.setY(i, h - 0.06);
-    const n = 0.5 + 0.5 * Math.sin(x * 0.015 + z * 0.013) * Math.cos(z * 0.014 - x * 0.008);
-    tmp.copy(grass).lerp(dry, n * 0.42);
-    if (h > 24) tmp.lerp(forest, Math.min(1, (h - 24) / 95));
-    if (dist > 2200) tmp.lerp(distant, Math.min(0.65, (dist - 2200) / 2200));
+    // Multi-octave organic color variation (eliminates diagonal sine mowing-stripe banding!)
+    const n1 = Math.sin(x * 0.0041 + Math.cos(z * 0.0037) * 2.1);
+    const n2 = Math.cos(z * 0.0063 - Math.sin(x * 0.0053) * 1.9);
+    const n3 = Math.sin((x * 0.011 - z * 0.009) + n1 * 1.4);
+    const patch = THREE.MathUtils.clamp(0.5 + 0.28 * n1 + 0.18 * n2 + 0.1 * n3, 0, 1);
+    tmp.copy(grass).lerp(dry, patch * 0.36);
+    if (h > 22) tmp.lerp(forest, Math.min(1, (h - 22) / 90));
+    if (dist > 2200) tmp.lerp(distant, Math.min(0.58, (dist - 2200) / 2400));
     gColors.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
@@ -360,9 +364,9 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       batch.uvs[(startVertex + k) * 2 + 1] = v;
     });
   };
-  /** Disc fan at a vertex: smooth joins without gaps at bends/junctions. */
+  /** Smooth 18-segment disc fan at a vertex: eliminates jagged sawtooth bends/junctions. */
   const jointDisc = (batch: GeometryBatch, c: LocalPoint, r: number, y: number) => {
-    const SEG = 10;
+    const SEG = 18;
     for (let i = 0; i < SEG; i++) {
       const a1 = (i / SEG) * Math.PI * 2;
       const a2 = ((i + 1) / SEG) * Math.PI * 2;
@@ -418,10 +422,12 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       ribbon(surface, a, b, road.width / 2, isPath ? 0.085 : 0.12);
       if (i > 0) {
         surface.setColor(isPath ? '#c9b38f' : main ? '#f5f7f9' : '#e6e9ec');
-        jointDisc(surface, a, road.width / 2, isPath ? 0.08 : 0.115);
+        jointDisc(surface, a, road.width / 2, isPath ? 0.085 : 0.12);
         if (!isPath) {
           casing.setColor('#9fa5a8');
-          jointDisc(casing, a, road.width / 2 + 0.48, 0.065);
+          jointDisc(casing, a, road.width / 2 + 0.48, 0.07);
+          kerbs.setColor('#d8d4c8');
+          jointDisc(kerbs, a, road.width / 2 + 0.34, 0.11);
         }
       }
       if (main && len >= 14) {
@@ -720,10 +726,10 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   const trunks = new THREE.InstancedMesh(
     trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5036', roughness: 0.96 }), treePositions.length,
   );
-  // Lush sunlit tropical broadleaf canopies (rich emerald/olive/forest palette)
+  // Lush natural tropical broadleaf canopies (deep Coimbatore emerald/olive/mango greens!)
   const canopies = new THREE.InstancedMesh(
     canopyGeo,
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, flatShading: true }),
     treePositions.length,
   );
   const m = new THREE.Matrix4();
@@ -738,8 +744,8 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       new THREE.Vector3(p.s * (0.95 + (i % 3) * 0.12), p.s * (0.86 + (i % 5) * 0.06), p.s * (0.94 + (i % 4) * 0.1)),
     );
     canopies.setMatrixAt(i, m);
-    // Deep sunlit Coimbatore greens: fresh emerald -> lush olive -> forest canopy
-    color.setHSL(0.26 + (i % 9) * 0.012, 0.50 + (i % 4) * 0.04, 0.27 + (i % 6) * 0.032);
+    // Natural deep sunlit Coimbatore greens: rich mango/neem/rain-tree tones (no pastel mint!)
+    color.setHSL(0.225 + (i % 9) * 0.0095, 0.37 + (i % 4) * 0.035, 0.19 + (i % 6) * 0.021);
     canopies.setColorAt(i, color);
   });
   trunks.castShadow = true;

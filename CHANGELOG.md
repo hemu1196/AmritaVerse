@@ -2,7 +2,15 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
-## [5.4.0] — 2026-12-31 (Live GLB Integration, Organic Multi-Lobe Trees & 300 Draw Calls)
+## [5.4.0] — 2026-12-31 (Live GLB Integration, Pitched Terracotta Roofs, Botanical Foliage & 303 Draw Calls)
+- **Live UV-textured 3D pitched campus roofs (`public/models/campus/pitched-roofs.glb`, `pipeline/build_pitched_roofs_glb.py`):**
+  - Generated **15 real 3D sloped/hipped roofs** with **embedded 256×256 Mangalore clay-tile and standing-seam metal PNG textures** directly inside one `23.9 KB` glTF 2.0 binary (`+3` draw calls total!), guaranteed CCW upward winding (eliminating self-shadowed dark slopes), and warm terracotta ridge caps. Covers **Maitheyi, Agasthya, Gargi, Yagnavalkya, Gauthama, Nachiketas, Central Kitchen, Mess, IT Canteen, Workshops & Gyms**.
+- **Terrain, roads, trees & Western Ghats polish (`src/scene/osmWorld.ts`, `src/scene/CampusScene.ts`):**
+  - Replaced sine-wave mowing-stripe banding on the `9.6 km` meadow with multi-octave non-periodic Coimbatore terrain tones.
+  - Upgraded road `jointDisc` caps from `10` → **`18` segments** flush with `ribbon` elevation and extended discs to `kerbs`/`casing`, removing jagged triangle pokes at sharp bends.
+  - Tuned 4-lobe botanical broadleaf crowns to natural deep mango/neem/emerald tones with subtle `flatShading: true` leaf-cluster facets.
+  - Deepened craggy multi-layered **Western Ghats** ridge shading and rock-crest transitions.
+  - Bumped PWA service worker cache to `amritaverse-v5.4.1`.
 - **Live zero-duplicate GLB integration (`public/models/landmarks/pool-pavilion.glb`, `src/scene/glbLoader.ts`):**
   - Upgraded `pipeline/build_glb_models.py` to generate an architectural multi-material glTF 2.0 **Amrita Aquatic Pavilion** (`44.0 KB`, `696 tris`, stone piers, panoramic sky glazing + 7 white mullions, 9 tapered columns w/ bases & capitals, royal-navy fascia, hipped terracotta roof) snapped to the exact real-world OSM swimming pool frame (`-106.23, -308.14`, `ry=1.63391`).
   - Enabled `pool-pavilion.glb` in `public/models/manifest.json` with `replacesName: "procedural-pool-pavilion"`; `glbLoader.ts` hides the procedural fallback cleanly on HTTP `200 OK` (zero duplicate geometry, seamless offline fallback).
