@@ -25,6 +25,10 @@ import {
 import { directionsFromRoute, routeClimbM } from '../navigation/directions';
 import { askAssistant, ASSISTANT_CHIPS, type AssistantReply } from '../ai/assistant';
 import { THEMED_TOURS, encyclopediaFor } from '../tour/themed';
+import LoadingOverlay from '../components/LoadingOverlay';
+import MapControlCluster from '../components/MapControlCluster';
+import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
+import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
 
 /** Unified directory entry: real OSM place, or schematic fallback place. */
 interface Entry {
@@ -94,6 +98,11 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(8);
   const [soundVolume, setSoundVolume] = useState(0.5);
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 760 ? 'collapsed' : 'mid',
+  );
+  const [mobileTab, setMobileTab] = useState<MobileTab>('explore');
+  const dragStartY = useRef<number | null>(null);
   const ambientRef = useRef<AmbientSound | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState('');
@@ -730,12 +739,12 @@ export default function App() {
               2D
             </button>
           </div>
-          <div className="segmented" role="group" aria-label="Camera mode">
+          <div className="segmented desktop-only-mode" role="group" aria-label="Camera mode">
             <button className={mode === 'aerial' ? 'active' : ''} onClick={() => toggleMode('aerial')}>Aerial</button>
             <button className={mode === 'walk' ? 'active' : ''} onClick={() => toggleMode('walk')}>Walk</button>
             <button className={mode === 'drive' ? 'active' : ''} onClick={() => toggleMode('drive')}>Drive</button>
           </div>
-          <label className="env-picker">
+          <label className="env-picker desktop-only-env">
             <span className="sr-only">Environment preset</span>
             <select
               value={lighting}
@@ -747,7 +756,7 @@ export default function App() {
               ))}
             </select>
           </label>
-          <button className="primary" onClick={() => setAssistantOpen((v) => !v)} aria-expanded={assistantOpen}>
+          <button className="primary desktop-only-ai" onClick={() => setAssistantOpen((v) => !v)} aria-expanded={assistantOpen}>
             AI
           </button>
           <div className="more-menu-wrap">
@@ -755,9 +764,11 @@ export default function App() {
               onClick={() => setMoreOpen((v) => !v)}
               aria-expanded={moreOpen}
               aria-haspopup="menu"
+              aria-label="Menu"
               className={moreOpen ? 'active' : ''}
             >
-              More ▾
+              <span className="desktop-more-label">More ▾</span>
+              <span className="mobile-more-label">☰</span>
             </button>
             {moreOpen && (
               <div className="more-menu card" role="menu" aria-label="More campus tools">
@@ -767,6 +778,15 @@ export default function App() {
                   setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
                   setMoreOpen(false);
                 }}>IST Now</button>
+                <select
+                  value={lighting}
+                  aria-label="Lighting preset"
+                  onChange={(e) => { applyLighting(e.target.value as EnvironmentPresetId); setMoreOpen(false); }}
+                >
+                  {ENVIRONMENT_ORDER.map((id) => (
+                    <option key={id} value={id}>Lighting: {ENVIRONMENT_PRESETS[id].label}</option>
+                  ))}
+                </select>
                 <button role="menuitem" onClick={() => { startArrival(); setMoreOpen(false); }}>Arrival tour</button>
                 <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
                 <select
@@ -805,47 +825,29 @@ export default function App() {
       </header>
 
 
-      {view === '3d' && mode === 'aerial' && (
-        <div className="map-controls" aria-label="Map camera controls">
-          <button aria-label="Zoom in" onClick={() => sceneRef.current?.zoomBy(0.72)}>+</button>
-          <button aria-label="Zoom out" onClick={() => sceneRef.current?.zoomBy(1.38)}>−</button>
-          <button aria-label="Reset view (home)" title="Home — miniature overview"
-            onClick={() => { sceneRef.current?.resetCamera(); setInclination(0.84); }}>⌂</button>
-          <button className="compass" aria-label={`Compass ${Math.round(compass)} degrees`}
-            title="Compass — tap to reset north-up miniature"
-            onClick={() => {
-              sceneRef.current?.resetCamera();
-              setCompass(sceneRef.current?.compassDeg ?? 0);
-            }}>
-            <span style={{ transform: `rotate(${-compass}deg)` }}>▲</span><small>N</small>
-          </button>
-          <button aria-pressed={ortho} className={ortho ? 'active' : ''}
-            title="Orthographic miniature overview"
-            onClick={() => {
-              const next = !ortho;
-              setOrtho(next);
-              sceneRef.current?.setOrthographic(next);
-            }}>Ortho</button>
-          <label className="inclination" title="Camera inclination">
-            <span>Tilt</span>
-            <input type="range" min={0.3} max={1.38} step={0.02} value={inclination}
-              aria-label="Camera inclination"
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setInclination(v);
-                sceneRef.current?.setInclination(v);
-                setCompass(sceneRef.current?.compassDeg ?? 0);
-              }} />
-          </label>
+      {view === '3d' && (
+        <div className="mobile-mode-strip" role="group" aria-label="Camera mode">
+          <button className={mode === 'aerial' ? 'active' : ''} onClick={() => toggleMode('aerial')}>Aerial</button>
+          <button className={mode === 'walk' ? 'active' : ''} onClick={() => toggleMode('walk')}>Walk</button>
+          <button className={mode === 'drive' ? 'active' : ''} onClick={() => toggleMode('drive')}>Drive</button>
         </div>
       )}
 
-      {dataStatus === 'loading' && (
-        <div className="data-banner" role="status" aria-label={`Loading real campus, ${Math.round(loadProgress)} percent`}>
-          Loading the real campus from OpenStreetMap… {Math.round(loadProgress)}%
-          <span className="load-track"><span className="load-bar" style={{ width: `${loadProgress}%` }} /></span>
-        </div>
+      {view === '3d' && mode === 'aerial' && (
+        <MapControlCluster
+          compass={compass}
+          ortho={ortho}
+          inclination={inclination}
+          onZoomIn={() => sceneRef.current?.zoomBy(0.72)}
+          onZoomOut={() => sceneRef.current?.zoomBy(1.38)}
+          onReset={() => { sceneRef.current?.resetCamera(); setInclination(0.84); }}
+          onCompass={() => { sceneRef.current?.resetCamera(); setCompass(sceneRef.current?.compassDeg ?? 0); }}
+          onToggleOrtho={() => { const next = !ortho; setOrtho(next); sceneRef.current?.setOrthographic(next); }}
+          onInclination={(v) => { setInclination(v); sceneRef.current?.setInclination(v); setCompass(sceneRef.current?.compassDeg ?? 0); }}
+        />
       )}
+
+      {dataStatus === 'loading' && <LoadingOverlay progress={loadProgress} />}
       {dataStatus === 'fallback' && (
         <p className="data-banner warn" role="alert">
           Could not reach OpenStreetMap{dataError ? ` (${dataError})` : ''} — showing the labelled
@@ -1047,7 +1049,26 @@ export default function App() {
       )}
 
       {panelOpen && (
-        <aside className="panel card">
+        <aside className={`panel card sheet-${sheetSnap}`}>
+          <button
+            type="button"
+            className="sheet-handle-btn"
+            aria-label={`Explorer panel (${sheetSnap}) — tap or drag to resize`}
+            onClick={() => setSheetSnap((s) => nextSheetSnap(s))}
+            onPointerDown={(e) => { dragStartY.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }}
+            onPointerUp={(e) => {
+              if (dragStartY.current !== null) {
+                const dy = e.clientY - dragStartY.current;
+                dragStartY.current = null;
+                if (Math.abs(dy) >= 40) {
+                  e.preventDefault();
+                  setSheetSnap((s) => sheetSnapFromDelta(s, dy, 40));
+                }
+              }
+            }}
+          >
+            <span className="sheet-grab-bar" aria-hidden="true" />
+          </button>
           <label className="search-label" htmlFor="place-search">
             {isReal ? `Search ${entries.length} real places A–Z` : 'Search public landmarks'}
           </label>
@@ -1455,6 +1476,29 @@ export default function App() {
           </p>
         </>
       )}
+      <MobileBottomNav
+        activeTab={mobileTab}
+        onSelect={(tab) => {
+          setMobileTab(tab);
+          if (tab === 'explore') {
+            setAssistantOpen(false);
+            setPanelOpen(true);
+            setSheetSnap((s) => (s === 'collapsed' ? 'mid' : s));
+          } else if (tab === 'routes') {
+            setAssistantOpen(false);
+            setPanelOpen(true);
+            setSheetSnap('expanded');
+            setTimeout(() => document.querySelector('.route-box')?.scrollIntoView({ behavior: 'smooth' }), 80);
+          } else if (tab === 'tours') {
+            setAssistantOpen(false);
+            setSheetSnap('collapsed');
+            startTour();
+          } else if (tab === 'ai') {
+            setSheetSnap('collapsed');
+            setAssistantOpen((v) => !v);
+          }
+        }}
+      />
     </div>
   );
 }
