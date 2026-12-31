@@ -1,6 +1,6 @@
 /* AmritaVerse offline shell: cache-first for same-origin GET, network fallback.
    OSM/Overpass requests are never cached here (app caches data itself). */
-const CACHE = 'amritaverse-v6.0';
+const CACHE = 'amritaverse-v6.1';
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)

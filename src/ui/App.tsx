@@ -28,6 +28,7 @@ import { THEMED_TOURS, encyclopediaFor } from '../tour/themed';
 import LoadingOverlay from '../components/LoadingOverlay';
 import MapControlCluster from '../components/MapControlCluster';
 import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
+import { IconMenu } from '../components/Icons';
 import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
 
 /** Unified directory entry: real OSM place, or schematic fallback place. */
@@ -538,6 +539,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrival, arrivalStops]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (moreOpen) setMoreOpen(false);
+      else if (settingsOpen) setSettingsOpen(false);
+      else if (helpOpen) setHelpOpen(false);
+      else if (assistantOpen) setAssistantOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen, settingsOpen, helpOpen, assistantOpen]);
+
   const toggleSound = () => {
     if (!ambientRef.current) ambientRef.current = new AmbientSound();
     if (soundOn) {
@@ -768,7 +781,7 @@ export default function App() {
               className={moreOpen ? 'active' : ''}
             >
               <span className="desktop-more-label">More ▾</span>
-              <span className="mobile-more-label">☰</span>
+              <span className="mobile-more-label"><IconMenu size={19} /></span>
             </button>
             {moreOpen && (
               <div className="more-menu card" role="menu" aria-label="More campus tools">

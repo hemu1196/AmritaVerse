@@ -1,3 +1,5 @@
+import { IconCompass, IconRoute, IconSearch, IconSparkles } from './Icons';
+
 export type MobileTab = 'explore' | 'routes' | 'tours' | 'ai';
 
 interface MobileBottomNavProps {
@@ -5,26 +7,26 @@ interface MobileBottomNavProps {
   onSelect: (tab: MobileTab) => void;
 }
 
-const ITEMS: { id: MobileTab; label: string; icon: string }[] = [
-  { id: 'explore', label: 'Explore', icon: '⌕' },
-  { id: 'routes', label: 'Routes', icon: '⤳' },
-  { id: 'tours', label: 'Tours', icon: '◎' },
-  { id: 'ai', label: 'AI', icon: '✦' },
+const ITEMS: { id: MobileTab; label: string; Icon: typeof IconSearch }[] = [
+  { id: 'explore', label: 'Explore', Icon: IconSearch },
+  { id: 'routes', label: 'Routes', Icon: IconRoute },
+  { id: 'tours', label: 'Tours', Icon: IconCompass },
+  { id: 'ai', label: 'AI', Icon: IconSparkles },
 ];
 
 export default function MobileBottomNav({ activeTab, onSelect }: MobileBottomNavProps) {
   return (
     <nav className="mobile-bottom-nav" aria-label="Primary campus navigation">
-      {ITEMS.map((item) => (
+      {ITEMS.map(({ id, label, Icon }) => (
         <button
-          key={item.id}
+          key={id}
           type="button"
-          className={activeTab === item.id ? 'active' : ''}
-          aria-pressed={activeTab === item.id}
-          onClick={() => onSelect(item.id)}
+          className={activeTab === id ? 'active' : ''}
+          aria-pressed={activeTab === id}
+          onClick={() => onSelect(id)}
         >
-          <span className="nav-ico" aria-hidden="true">{item.icon}</span>
-          <span>{item.label}</span>
+          <span className="nav-ico" aria-hidden="true"><Icon size={19} /></span>
+          <span>{label}</span>
         </button>
       ))}
     </nav>

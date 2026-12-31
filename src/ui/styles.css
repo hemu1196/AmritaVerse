@@ -466,14 +466,15 @@ button { min-height: 44px; }
 .mobile-bottom-nav { display: none; }
 .sheet-handle-btn { display: none; }
 
-/* ---- v6.0 Immersive Loading Overlay ---- */
+/* ---- v6.1 Immersive Loading Overlay (original campus preview backdrop) ---- */
 .v6-loading {
   position: fixed; inset: 0; z-index: var(--av-z-loading);
   display: grid; place-items: center; padding: 1.5rem;
-  background: radial-gradient(circle at 30% 20%, rgba(37, 99, 235, 0.34), transparent 55%),
-              linear-gradient(155deg, rgba(7, 20, 38, 0.92), rgba(16, 36, 62, 0.94));
-  backdrop-filter: blur(12px);
+  background: linear-gradient(155deg, rgba(7, 20, 38, 0.78), rgba(16, 36, 62, 0.84)),
+              url('/images/loading-campus.webp') center / cover no-repeat;
+  backdrop-filter: blur(8px);
 }
+.v6-loading-note { margin: 0.8rem 0 0 !important; font-size: 0.72rem !important; color: #94a3b8 !important; }
 .v6-loading-card {
   width: min(400px, 92vw); padding: 1.75rem 1.5rem; border-radius: 24px;
   background: rgba(10, 27, 51, 0.94); color: #f8fafc; text-align: center;
