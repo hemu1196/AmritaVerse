@@ -93,6 +93,7 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(8);
+  const [soundVolume, setSoundVolume] = useState(0.5);
   const ambientRef = useRef<AmbientSound | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState('');
@@ -895,6 +896,18 @@ export default function App() {
               type="range" min={0} max={2} step={0.25} value={npcDensity}
               onChange={(e) => applyDensity(Number(e.target.value))}
               aria-label="NPC density"
+            />
+          </label>
+          <label>
+            Ambient sound volume: {Math.round(soundVolume * 100)}%
+            <input
+              type="range" min={0} max={1} step={0.05} value={soundVolume}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setSoundVolume(v);
+                ambientRef.current?.setVolume(v);
+              }}
+              aria-label="Ambient sound volume"
             />
           </label>
           <fieldset>

@@ -2,6 +2,12 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [5.2.0] — 2026-12-31 (Royal-Blue & Navy Theme, Ambient Volume & Reference License Audit)
+- **Isolated reference clone & license audit:** Cloned `IDEA-Amrita/Amrita-3D-Map` strictly into a separate local folder outside `AmritaVerse` for read-only study; documented architecture, asset inventory, local run command, and explicit `license: null` warning in [docs/reference-clone-analysis.md](docs/reference-clone-analysis.md). **Zero code or assets were copied into `AmritaVerse`.**
+- **Royal-Blue & Navy interface theme (`src/ui/styles.css`):** Refreshed AmritaVerse's original UI with a deep navy frosted topbar (`#0a1b33`), royal-blue primary accents (`#1d4ed8` / `#2563eb`), muted gold trims (`#d4af37`), crisp cool-ivory cards, navy `More ▾` popover menu, and matching navy floating camera controls.
+- **Ambient sound volume slider (`src/ui/ambient.ts`, `src/ui/App.tsx`):** Added `setVolume()` / `getVolume()` WebAudio master gain control and a live `0–100%` range slider inside **Settings**.
+- Bumped PWA service worker cache to `amritaverse-v5.2` and `package.json` version to `5.2.0`.
+
 ## [5.1.0] — 2026-12-31 (Hybrid Python/Blender GLB Pipeline & Read-Only Gap Analysis)
 - **Read-only reference architecture audit:** Confirmed `IDEA-Amrita/Amrita-3D-Map` carries **`license: null`** (all rights reserved); documented high-level architectural comparison and next milestones in [docs/technical-gap-analysis-5.1.md](docs/technical-gap-analysis-5.1.md) with zero code or asset reuse.
 - **Original hybrid offline asset pipeline (`pipeline/`):**
