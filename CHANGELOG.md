@@ -2,6 +2,18 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [6.1.0] — 2026-12-31 (Architectural Realism & Experience Polish)
+- **Unified Vector SVG Icon System (`src/components/Icons.tsx`):** Replaced Unicode glyphs (`⌕`, `⤳`, `◎`, `✦`, `+`, `−`, `⌂`, `▲`, `☰`) in `MobileBottomNav`, `MapControlCluster`, and mobile header with consistent 1.9px-stroke vector SVGs (zero dependencies, crisp on Retina/iOS Safari/Chrome).
+- **Enhanced Branded `LoadingOverlay` (`src/components/LoadingOverlay.tsx`, `public/images/loading-campus.webp`):** Added original compressed campus aerial backdrop (`80.9 KB` WebP), honest 4-stage loading progress copy (`data → terrain/roads → GLB models → controls`), and explicit OSM/estimated-height provenance note.
+- **Battery & Accessibility Polish (`src/scene/CampusScene.ts`, `src/ui/App.tsx`):** Pauses WebGL simulation/rendering when `document.hidden` is true (battery/thermal saving on mobile/laptop); added global `Escape` key handler dismissing `More ▾` menu, `Settings`, `Help`, and `AI` panel.
+- **Version-Controlled E2E Verification (`scripts/verify-e2e.py`):** Repeatable Playwright suite verifying the 10-viewport responsive matrix, real pointer-drag bottom-sheet resize, `Escape` dismissal, search, `2D` map, `AI` panel, and HTTP `200 OK` on GLBs/WebP backdrop.
+- **Docs & Cache:** Added [docs/v6.1-comparison-report.md](docs/v6.1-comparison-report.md), bumped `package.json` → `6.1.0` and `public/sw.js` → `amritaverse-v6.1.1`.
+- **Cinematic Full-Screen Loading Experience (`src/components/LoadingOverlay.tsx`, `index.html`, `public/images/loading-hero-*.webp`):**
+  - Replaced the card overlay with a full-bleed, un-obstructed cinematic hero screen using the owner-supplied high-resolution **AB-1 & Saraswati statue** photograph (WebP-optimized: `loading-hero-wide.webp` `261 KB`, `loading-hero-tablet.webp` `109 KB`, `loading-hero-ambient.webp` `32 KB`, preloaded in `index.html`).
+  - Styling: `Plus Jakarta Sans` + `Inter`, **`Amrita`** (white) + **`Verse`** (royal/sky blue), subtle midnight-navy foreground vignette keeping the entire building & statue sharp, Ken Burns subtle zoom + smooth fade-in/fade-out (`prefers-reduced-motion` respected).
+  - Exact 5 honest milestone-driven loading stages (`Loading campus data...` → `Preparing terrain...` → `Loading architectural models...` → `Initializing navigation...` → `Campus ready.`) with zero fake `Math.random()` progress or artificial waits.
+  - Added unit test `src/components/LoadingOverlay.test.ts` (**`19/19` files, `100/100` tests passing**).
+
 ## [6.0.0] — 2026-12-31 (Immersive Campus Experience — Mobile-First Shell, Design Tokens & Compact Labels)
 - **Design System & Modular UI Components (`src/ui/tokens.css`, `src/components/`):**
   - Added official royal-blue design tokens (`#071426` midnight navy, `#10243E` deep navy, `#2563EB` royal blue, `#60A5FA` accent blue, `#F8FAFC` light surface, `#D4AF37` gold).

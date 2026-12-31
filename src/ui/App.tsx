@@ -28,6 +28,7 @@ import { THEMED_TOURS, encyclopediaFor } from '../tour/themed';
 import LoadingOverlay from '../components/LoadingOverlay';
 import MapControlCluster from '../components/MapControlCluster';
 import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
+import { IconMenu } from '../components/Icons';
 import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
 
 /** Unified directory entry: real OSM place, or schematic fallback place. */
@@ -96,7 +97,8 @@ export default function App() {
   const [photoMode, setPhotoMode] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [loadProgress, setLoadProgress] = useState(8);
+  const [loadProgress, setLoadProgress] = useState(15);
+  const [loaderMounted, setLoaderMounted] = useState(true);
   const [soundVolume, setSoundVolume] = useState(0.5);
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>(() =>
     typeof window !== 'undefined' && window.innerWidth <= 760 ? 'collapsed' : 'mid',
@@ -454,14 +456,16 @@ export default function App() {
   };
 
 
-  // Staged loading progress (real fetch has no byte progress; cap at 92%).
+  // Honest milestone-driven loading progress (zero random/fabricated values).
   useEffect(() => {
-    if (dataStatus !== 'loading') { setLoadProgress(100); return; }
-    setLoadProgress(12);
-    const timer = setInterval(() =>
-      setLoadProgress((v) => Math.min(92, v + 7 + Math.random() * 9)), 650);
-    return () => clearInterval(timer);
-  }, [dataStatus, retryTick]);
+    if (dataStatus !== 'loading') {
+      setLoadProgress(100);
+      const unmountTimer = setTimeout(() => setLoaderMounted(false), 480);
+      return () => clearTimeout(unmountTimer);
+    }
+    setLoaderMounted(true);
+    setLoadProgress(sceneReady > 0 ? 55 : 20);
+  }, [dataStatus, retryTick, sceneReady]);
 
   // Apply a shared hash link once data/bookmarks AND the lazy 3D scene are ready.
   useEffect(() => {
@@ -537,6 +541,18 @@ export default function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrival, arrivalStops]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (moreOpen) setMoreOpen(false);
+      else if (settingsOpen) setSettingsOpen(false);
+      else if (helpOpen) setHelpOpen(false);
+      else if (assistantOpen) setAssistantOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen, settingsOpen, helpOpen, assistantOpen]);
 
   const toggleSound = () => {
     if (!ambientRef.current) ambientRef.current = new AmbientSound();
@@ -768,7 +784,7 @@ export default function App() {
               className={moreOpen ? 'active' : ''}
             >
               <span className="desktop-more-label">More ▾</span>
-              <span className="mobile-more-label">☰</span>
+              <span className="mobile-more-label"><IconMenu size={19} /></span>
             </button>
             {moreOpen && (
               <div className="more-menu card" role="menu" aria-label="More campus tools">
@@ -847,7 +863,7 @@ export default function App() {
         />
       )}
 
-      {dataStatus === 'loading' && <LoadingOverlay progress={loadProgress} />}
+      {loaderMounted && <LoadingOverlay progress={loadProgress} visible={dataStatus === 'loading'} />}
       {dataStatus === 'fallback' && (
         <p className="data-banner warn" role="alert">
           Could not reach OpenStreetMap{dataError ? ` (${dataError})` : ''} — showing the labelled

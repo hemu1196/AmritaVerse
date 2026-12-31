@@ -1,3 +1,5 @@
+import { IconHome, IconMinus, IconNorthNeedle, IconPlus } from './Icons';
+
 interface MapControlClusterProps {
   compass: number;
   ortho: boolean;
@@ -23,9 +25,15 @@ export default function MapControlCluster({
 }: MapControlClusterProps) {
   return (
     <div className="map-controls" aria-label="Map camera controls">
-      <button type="button" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn}>+</button>
-      <button type="button" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut}>−</button>
-      <button type="button" aria-label="Reset view (home)" title="Home — miniature overview" onClick={onReset}>⌂</button>
+      <button type="button" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn}>
+        <IconPlus size={18} />
+      </button>
+      <button type="button" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut}>
+        <IconMinus size={18} />
+      </button>
+      <button type="button" aria-label="Reset view (home)" title="Home — miniature overview" onClick={onReset}>
+        <IconHome size={18} />
+      </button>
       <button
         type="button"
         className="compass"
@@ -33,7 +41,7 @@ export default function MapControlCluster({
         title="Compass — reset north-up miniature"
         onClick={onCompass}
       >
-        <span style={{ transform: `rotate(${-compass}deg)` }}>▲</span>
+        <span style={{ transform: `rotate(${-compass}deg)` }}><IconNorthNeedle size={13} /></span>
         <small>N</small>
       </button>
       <button
