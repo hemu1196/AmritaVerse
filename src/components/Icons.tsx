@@ -1,7 +1,6 @@
 /**
- * Consistent crisp 1.8px-stroke vector SVG icons for AmritaVerse AI v6.1.
- * Original lightweight module (zero runtime dependencies, uniform rendering
- * across iOS Safari, Android Chrome, macOS Safari, and Desktop Chrome).
+ * Consistent crisp 1.9px-stroke vector SVG icons for AmritaVerse.
+ * Zero runtime dependencies; uniform rendering across Safari, Chrome & Desktop.
  */
 interface IconProps {
   size?: number;
@@ -95,6 +94,49 @@ export function IconNorthNeedle({ size = 14, className }: IconProps) {
   return (
     <svg {...base(size, className)}>
       <polygon points="12 3 16.5 19 12 15.5 7.5 19 12 3" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function IconSun({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+    </svg>
+  );
+}
+
+export function IconBus({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <rect x="4" y="4" width="16" height="14" rx="2" />
+      <path d="M4 10h16M8 18v2M16 18v2M8 14h.01M16 14h.01" />
+    </svg>
+  );
+}
+
+export function IconX({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+export function IconMaximize({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
+    </svg>
+  );
+}
+
+export function IconBuilding({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <rect x="4" y="3" width="16" height="18" rx="1.5" />
+      <path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3" />
     </svg>
   );
 }

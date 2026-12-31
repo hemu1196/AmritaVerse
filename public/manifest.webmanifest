@@ -1,13 +1,13 @@
 {
-  "name": "AmritaVerse AI \u2014 Explore Your Campus Beyond Reality",
-  "short_name": "AmritaVerse AI",
-  "description": "Real-map 3D smart campus of Amrita Vishwa Vidyapeetham, Coimbatore. Student prototype, not official.",
+  "name": "AmritaVerse — Explore Your Campus Beyond Reality",
+  "short_name": "AmritaVerse",
+  "description": "An immersive 3D campus exploration and intelligent navigation experience for Amrita Vishwa Vidyapeetham, Coimbatore. Independent student project.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f7f2e6",
-  "theme_color": "#7c2d12",
+  "background_color": "#0b1929",
+  "theme_color": "#0b1929",
   "icons": [
     {
       "src": "icons/icon-192.png",

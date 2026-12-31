@@ -2,11 +2,9 @@
 
 **Explore Your Campus Beyond Reality.**
 
-**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse
+An immersive 3D campus exploration and intelligent navigation experience for Amrita Vishwa Vidyapeetham, Coimbatore (Ettimadai). Independent student project — not official. Approximations are labelled in-app.
 
-Real-map 3D smart campus of Amrita Vishwa Vidyapeetham, Coimbatore
-(Ettimadai). Student prototype — not official. Approximations are
-labelled in-app.
+**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse
 
 ## Latest: v4.0 – v6.1 (2026-12-31)
 - **v6.1 Architectural Realism & Experience Polish:** Crisp zero-dependency SVG icon system (`src/components/Icons.tsx`), original campus backdrop & 4-stage real progress in `LoadingOverlay` (`public/images/loading-campus.webp`), `document.hidden` render pause (battery savings), `Escape` key menu/drawer dismissal, repeatable Playwright E2E suite (`scripts/verify-e2e.py` — 10 viewports + real pointer drag + core flows), and [docs/v6.1-comparison-report.md](docs/v6.1-comparison-report.md).

@@ -1,4 +1,4 @@
-import { IconHome, IconMinus, IconNorthNeedle, IconPlus } from './Icons';
+import { IconHome, IconMaximize, IconMinus, IconNorthNeedle, IconPlus } from './Icons';
 
 interface MapControlClusterProps {
   compass: number;
@@ -10,6 +10,7 @@ interface MapControlClusterProps {
   onCompass: () => void;
   onToggleOrtho: () => void;
   onInclination: (val: number) => void;
+  onFullscreen?: () => void;
 }
 
 export default function MapControlCluster({
@@ -22,23 +23,24 @@ export default function MapControlCluster({
   onCompass,
   onToggleOrtho,
   onInclination,
+  onFullscreen,
 }: MapControlClusterProps) {
   return (
     <div className="map-controls" aria-label="Map camera controls">
       <button type="button" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn}>
-        <IconPlus size={18} />
+        <IconPlus size={17} />
       </button>
       <button type="button" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut}>
-        <IconMinus size={18} />
+        <IconMinus size={17} />
       </button>
-      <button type="button" aria-label="Reset view (home)" title="Home — miniature overview" onClick={onReset}>
-        <IconHome size={18} />
+      <button type="button" aria-label="Reset view (home)" title="Home — campus overview" onClick={onReset}>
+        <IconHome size={17} />
       </button>
       <button
         type="button"
         className="compass"
         aria-label={`Compass ${Math.round(compass)} degrees`}
-        title="Compass — reset north-up miniature"
+        title="Compass — reset north-up view"
         onClick={onCompass}
       >
         <span style={{ transform: `rotate(${-compass}deg)` }}><IconNorthNeedle size={13} /></span>
@@ -48,12 +50,23 @@ export default function MapControlCluster({
         type="button"
         aria-pressed={ortho}
         className={`ortho-btn${ortho ? ' active' : ''}`}
-        title="Orthographic miniature overview"
+        title="Orthographic overview"
         onClick={onToggleOrtho}
       >
         Ortho
       </button>
-      <label className="inclination" title="Camera inclination">
+      {onFullscreen && (
+        <button
+          type="button"
+          className="fs-btn"
+          aria-label="Toggle fullscreen"
+          title="Fullscreen"
+          onClick={onFullscreen}
+        >
+          <IconMaximize size={16} />
+        </button>
+      )}
+      <label className="inclination" title="Camera tilt">
         <span>Tilt</span>
         <input
           type="range"
