@@ -1,5 +1,5 @@
 /**
- * AmritaVerse AI assistant — ON-DEVICE retrieval, not a hosted LLM.
+ * AmritaVerse Campus Assistant — ON-DEVICE retrieval, not a hosted LLM.
  *
  * It parses intent (English + Telugu + Tamil keywords), looks places up in
  * the live directory (real OSM names or schematic fallback), and returns a
@@ -87,23 +87,65 @@ export function detectLanguage(text: string): AssistantLanguage {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0B80-\u0BFF\u0C00-\u0C7F ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Aliases users actually type for the academic blocks and landmarks. */
-const SYNONYMS: [RegExp, string][] = [
-  [/\bab ?3\b|academic block (3|iii)\b/, 'academic block iii'],
-  [/\bab ?2\b|academic block (2|ii)\b/, 'academic block ii'],
-  [/\bab ?1\b|academic block (1|i)\b/, 'academic block i'],
-  [/\blibrary\b|గ్రంథాలయ|நூலக/, 'library'],
-  [/\bsports ground\b|playground|క్రీడా|விளையாட்டு/, 'sports'],
-  [/\bcanteen\b|క్యాంటీన్|உணவகம்/, 'canteen'],
-  [/\bmain gate\b|entrance|ప్రధాన గేట్|முதன்மை வாயில்/, 'main gate'],
+/** Verified alias normalization for academic blocks, hostels and landmarks.
+ *  Every entry matches against the normalized query (`q`, where hyphens/punctuation
+ *  become spaces) and resolves against candidate normalized place-name substrings
+ *  covering both Arabic and Roman numerals used across OSM and campus signage. */
+const SYNONYMS: { pattern: RegExp; needles: string[]; category?: string; exactName?: string }[] = [
+  { pattern: /\bab\s*(4|iv)\b|\bacademic\s*block\s*(4|iv)\b/, needles: ['academic block 4', 'academic block iv', 'ab 4', 'ab4'] },
+  { pattern: /\bab\s*(3|iii)\b|\bacademic\s*block\s*(3|iii)\b/, needles: ['academic block 3', 'academic block iii', 'ab 3', 'ab3'] },
+  { pattern: /\bab\s*(2|ii)\b|\bacademic\s*block\s*(2|ii)\b/, needles: ['academic block 2', 'academic block ii', 'ab 2', 'ab2'] },
+  { pattern: /\bab\s*(1|i)\b|\bacademic\s*block\s*(1|i)\b/, needles: ['academic block 1', 'academic block i', 'ab 1', 'ab1'] },
+  { pattern: /\b(central\s*lib|library)\b|గ్రంథాలయ|நூலக/, needles: ['central library', 'library'], category: 'library' },
+  { pattern: /\basb\b|\bbusiness\s*school\b/, needles: ['amrita school of business', 'asb'] },
+  { pattern: /\bcir\b|\bcorporate\s*(and|&)?\s*industry\b/, needles: ['corporate and industry relations', 'cir'] },
+  { pattern: /\bswimming\s*pool\b|\bpool\b|ఈత|நீச்சல்/, needles: ['swimming pool', 'university pool', 'pool'] },
+  { pattern: /\bsports\s*ground\b|\bplayground\b|\bstadium\b|క్రీడా|விளையாட்டு/, needles: ['amrita playground', 'playground', 'stadium'], category: 'sports' },
+  { pattern: /\bmba\s*canteen\b/, needles: ['mba canteen'] },
+  { pattern: /\bit\s*canteen\b/, needles: ['it canteen'] },
+  { pattern: /\bmain\s*canteen\b|\bcanteen\b|క్యాంటీన్|உணவகம்/, needles: ['main canteen', 'canteen'], category: 'food' },
+  { pattern: /\b(mythreyi|maithreyi|maitheyi)\b/, needles: ['maitheyi', 'mythreyi', 'maithreyi'] },
+  { pattern: /\b(agasthya|agastya)\b/, needles: ['agasthya bhavanam', 'agastya bhavanam', 'agasthya', 'agastya'] },
+  { pattern: /\b(gauthama|gautama)\b/, needles: ['gauthama bhavanam', 'gautama bhavanam', 'gauthama', 'gautama'] },
+  { pattern: /\bvyasa\b/, needles: ['vyasa maharishi', 'vyasa maharshi', 'vyasa'] },
+  { pattern: /\bnatarajar?\b/, needles: ['natarajar', 'nataraja'] },
+  { pattern: /\bsaraswath?i\b/, needles: ['saraswati', 'saraswathi'] },
+  { pattern: /\bamriteshwari\b|\bmain\s*hall\b/, needles: ['amriteshwari hall', 'amriteshwari'] },
+  { pattern: /\bguest\s*house\b/, needles: ['guest house'] },
+  { pattern: /\bmain\s*gate\b|\bentrance\b|ప్రధాన గేట్|முதன்மை வாயில்/, needles: ['main gate', 'entrance'] },
 ];
 
 export function findPlace(query: string, places: AssistantPlace[]): AssistantPlace | null {
   const q = norm(query);
   if (!q) return null;
+
+  // 1. Canonical alias/synonym pass for explicit academic block & library shorthand
+  //    (prevents "AB III" / "AB-3" / "library" from weakly matching unrelated tokens).
+  const rawLower = query.toLowerCase();
+  const matchedBlock = SYNONYMS.find((s) =>
+    (s.needles[0]?.startsWith('academic block') || s.category === 'library') &&
+    (s.pattern.test(q) || s.pattern.test(rawLower)));
+  if (matchedBlock) {
+    for (const needle of matchedBlock.needles) {
+      const hit = places.find((p) => {
+        const pn = norm(p.name);
+        const pa = (p.aliases ?? []).map(norm);
+        return pn.includes(needle) || pa.includes(needle);
+      });
+      if (hit) return hit;
+    }
+    if (matchedBlock.category) {
+      const catHit = places.find((p) => p.category === matchedBlock.category);
+      if (catHit) return catHit;
+    }
+    // Requested numbered Academic Block (e.g. AB4 / AB IV) is absent — never guess another block.
+    if (matchedBlock.needles[0]?.startsWith('academic block')) return null;
+  }
+
+  // 2. Direct name / alias scoring pass.
   let best: { place: AssistantPlace; score: number } | null = null;
   for (const place of places) {
-    const names = [place.name, ...(place.aliases ?? [])].map(norm);
+    const names = [place.name, ...(place.aliases ?? [])].map(norm).filter(Boolean);
     for (const name of names) {
       let score = 0;
       if (q.includes(name) && name.length > 2) score = name.length + 20;
@@ -116,13 +158,22 @@ export function findPlace(query: string, places: AssistantPlace[]): AssistantPla
     }
   }
   if (best && best.score >= 12) return best.place;
-  // Synonym pass: AB3, library, canteen…
-  for (const [pattern, needle] of SYNONYMS) {
-    if (!pattern.test(query.toLowerCase()) && !pattern.test(query)) continue;
-    const found = places.find((p) => norm(p.name).includes(needle) ||
-      (needle === 'sports' && p.category === 'sports') ||
-      (needle === 'canteen' && p.category === 'food'));
-    if (found) return found;
+
+  // 3. Fallback synonym pass for spelling variants & landmarks (Mythreyi, Nataraja, ASB, CIR…).
+  for (const syn of SYNONYMS) {
+    if (!syn.pattern.test(q) && !syn.pattern.test(rawLower)) continue;
+    for (const needle of syn.needles) {
+      const hit = places.find((p) => {
+        const pn = norm(p.name);
+        const pa = (p.aliases ?? []).map(norm);
+        return pn.includes(needle) || pa.includes(needle);
+      });
+      if (hit) return hit;
+    }
+    if (syn.category) {
+      const catHit = places.find((p) => p.category === syn.category);
+      if (catHit) return catHit;
+    }
   }
   return best?.place ?? null;
 }
@@ -186,21 +237,30 @@ export function askAssistant(question: string, ctx: AssistantContext): Assistant
 
   if (place && has(FACILITY_WORDS)) {
     const fact = CAMPUS_FACTS.find((f) => f.keywords.some((k) => norm(place.name).includes(norm(k)) || lower.includes(k)));
-    if (fact) {
+    if (fact && place.category !== 'library') {
+      return { text: fact.text, language, action: { type: 'focus', placeId: place.id }, citations: [fact.citation], confidence: 'verified' };
+    }
+    if (fact && /library/i.test(place.name)) {
       return { text: fact.text, language, action: { type: 'focus', placeId: place.id }, citations: [fact.citation], confidence: 'verified' };
     }
     return { text: t.facilitiesUnknown(place.name), language, action: { type: 'focus', placeId: place.id }, citations: [source], confidence: 'unknown' };
   }
 
-  if (place && has(ROUTE_WORDS)) {
-    // "from X to Y": try to resolve an explicit origin before 'to'.
-    let fromId: string | null = ctx.fromId ?? null;
-    const fromMatch = lower.match(/from (.+?) to /);
-    if (fromMatch) {
-      const origin = findPlace(fromMatch[1], ctx.places);
-      if (origin && origin.id !== place.id) fromId = origin.id;
+  if (has(ROUTE_WORDS)) {
+    const fromTo = lower.match(/from (.+?) to (.+)/);
+    if (fromTo) {
+      const origin = findPlace(fromTo[1], ctx.places);
+      const dest = findPlace(fromTo[2], ctx.places);
+      if (dest) {
+        const fromId = origin && origin.id !== dest.id ? origin.id : (ctx.fromId ?? null);
+        return { text: t.routing(dest.name), language, action: { type: 'route', fromId, toId: dest.id }, citations: [source], confidence: 'directory' };
+      }
     }
-    return { text: t.routing(place.name), language, action: { type: 'route', fromId, toId: place.id }, citations: [source], confidence: 'directory' };
+  }
+
+  if (place && has(ROUTE_WORDS)) {
+    // Fallback route when query only specifies a destination.
+    return { text: t.routing(place.name), language, action: { type: 'route', fromId: ctx.fromId ?? null, toId: place.id }, citations: [source], confidence: 'directory' };
   }
 
   if (place && (has(LOCATE_WORDS) || question.trim().split(/\s+/).length <= 4)) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { localToLatLon } from './projection';
 import {
-  CAMPUS_CENTRE, buildRoadGraph, buildingHeight, classify, overpassQuery,
+  CAMPUS_CENTRE, buildRoadGraph, buildingHeight, classify, fetchOsmCampus, overpassQuery,
   parseOsm, pointInPolygon, resolveCirclePolygon, roadWidth, routeOnRoads,
   searchDirectory, type OverpassResponse,
 } from './osm';
@@ -177,5 +177,67 @@ describe('polygon geometry', () => {
     expect(inside.x).toBeCloseTo(10.5);
     const far = resolveCirclePolygon({ x: 30, z: 0, radius: 0.5 }, square);
     expect(far).toEqual({ x: 30, z: 0 });
+  });
+});
+
+describe('fetchOsmCampus cache & fallback resilience', () => {
+  const makeStorage = () => {
+    const store = new Map<string, string>();
+    return {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+      clear: () => store.clear(),
+    } as Storage;
+  };
+
+  it('tags live Overpass fetch as sourceKind=live and subsequent fresh read as cache', async () => {
+    const orig = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', { value: makeStorage(), configurable: true });
+    try {
+      const mockFetch = async () => new Response(JSON.stringify(fixture), { status: 200 });
+      const live = await fetchOsmCampus(mockFetch as typeof fetch, 2000);
+      expect(live.sourceKind).toBe('live');
+      expect(live.buildings.length).toBeGreaterThan(0);
+
+      const cached = await fetchOsmCampus(async () => { throw new Error('should not call network'); }, 2000);
+      expect(cached.sourceKind).toBe('cache');
+      expect(cached.buildings.length).toBe(live.buildings.length);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: orig, configurable: true });
+    }
+  });
+
+  it('falls back to stale localStorage cache before snapshot when Overpass mirrors fail', async () => {
+    const orig = globalThis.localStorage;
+    const storage = makeStorage();
+    const staleData = parseOsm(fixture, 'https://overpass-api.de/api/interpreter', '2025-01-01T00:00:00Z');
+    storage.setItem('amritaverse-osm-v2', JSON.stringify({ at: 1, data: staleData }));
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+    try {
+      const data = await fetchOsmCampus(async () => new Response('gateway timeout', { status: 504 }), 200);
+      expect(data.sourceKind).toBe('cache');
+      expect(data.buildings.length).toBe(staleData.buildings.length);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: orig, configurable: true });
+    }
+  });
+
+  it('falls back to bundled OSM snapshot marked sourceKind=snapshot when mirrors fail and no cache exists', async () => {
+    const orig = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', { value: makeStorage(), configurable: true });
+    try {
+      const mockFetch = async (input: RequestInfo | URL) => {
+        if (String(input).includes('amrita-osm-snapshot.json')) {
+          return new Response(JSON.stringify(fixture), { status: 200 });
+        }
+        return new Response('down', { status: 504 });
+      };
+      const data = await fetchOsmCampus(mockFetch as typeof fetch, 200);
+      expect(data.sourceKind).toBe('snapshot');
+      expect(data.endpoint).toContain('snapshot');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: orig, configurable: true });
+    }
   });
 });

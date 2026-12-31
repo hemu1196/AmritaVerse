@@ -29,7 +29,7 @@ import LoadingOverlay from '../components/LoadingOverlay';
 import MapControlCluster from '../components/MapControlCluster';
 import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
 import CampusInfoWidget from '../components/CampusInfoWidget';
-import { IconBuilding, IconMenu, IconSun } from '../components/Icons';
+import { IconBuilding, IconCompass, IconMenu, IconSun } from '../components/Icons';
 import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
 import { fetchCoimbatoreWeather, type LiveWeather } from '../services/weather';
 import { compactLabel } from '../scene/labels';
@@ -621,7 +621,7 @@ export default function App() {
     const q = question.trim();
     if (!q) return;
     const reply = askAssistant(q, {
-      places: entries.map((e) => ({ id: e.id, name: e.name, category: e.category })),
+      places: entries.map((e) => ({ id: e.id, name: e.name, category: e.category, aliases: [compactLabel(e.name)] })),
       isReal,
       fromId: routeFrom || null,
     });
@@ -735,13 +735,28 @@ export default function App() {
           }}
         />
       ) : webglOk && !sceneError ? null : (
-        <div className="viewport fallback" role="alert">
-          <h2>3D view unavailable</h2>
-          <p>
-            Your browser could not start WebGL{sceneError ? ` (${sceneError})` : ''}. The
-            directory, search, route planner{isReal ? ' and 2D map' : ' and minimap'} still work.
-          </p>
-          {isReal && <button className="primary" onClick={() => setView('2d')}>Open 2D map</button>}
+        <div className={`viewport fallback${panelOpen ? ' fallback-with-panel' : ''}`} role="alert">
+          <div className="fallback-card">
+            <span className="fallback-icon" aria-hidden="true"><IconCompass size={28} /></span>
+            <h2>3D view unavailable</h2>
+            <p>
+              Your browser could not start WebGL{sceneError ? ` (${sceneError})` : ''}. The
+              directory, search, route planner{isReal ? ' and interactive 2D map' : ' and minimap'} still work.
+            </p>
+            <div className="fallback-actions">
+              {isReal && (
+                <button type="button" className="primary" onClick={() => setView('2d')}>
+                  Open 2D map
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+              >
+                Retry 3D
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -751,14 +766,17 @@ export default function App() {
           <span className="tagline">Explore Your Campus Beyond Reality</span>
           <span>
             {isReal
-              ? `Amrita Coimbatore · real map (${counts})`
+              ? `Amrita Coimbatore · ${osm.sourceKind === 'cache' ? 'cached OSM map' : osm.sourceKind === 'snapshot' ? 'OSM snapshot (offline)' : 'real map'} (${counts})`
               : dataStatus === 'loading'
                 ? 'Amrita Coimbatore · loading OpenStreetMap data…'
                 : 'Amrita Coimbatore · schematic fallback (offline)'}
           </span>
         </div>
         <div className="topbar-actions">
-          <span className="weather-chip desktop-only-env" title={weather ? `Live Coimbatore weather: ${weather.label}` : 'Weather unavailable offline'}>
+          <span
+            className="weather-chip desktop-only-env"
+            title={weather ? `${weather.source === 'cache' ? 'Cached' : 'Live'} Coimbatore weather: ${weather.label}` : 'Weather unavailable offline'}
+          >
             <IconSun size={14} />
             <span>{weather ? `${weather.tempC}°C` : '--'}</span>
           </span>
@@ -867,7 +885,7 @@ export default function App() {
         </div>
       )}
 
-      {view === '3d' && mode === 'aerial' && (
+      {view === '3d' && mode === 'aerial' && webglOk && !sceneError && (
         <MapControlCluster
           compass={compass}
           ortho={ortho}
@@ -896,8 +914,13 @@ export default function App() {
 
       <p className="disclaimer">
         {isReal
-          ? `${OSM_ATTRIBUTION} · fetched ${new Date(osm.fetchedAt).toLocaleDateString()} via Overpass · ` +
-            'real footprints & roads, heights partly estimated · not an official university map'
+          ? `${OSM_ATTRIBUTION} · ${
+              osm.sourceKind === 'cache'
+                ? `cached OSM map (${new Date(osm.fetchedAt).toLocaleDateString()})`
+                : osm.sourceKind === 'snapshot'
+                  ? `bundled snapshot (${new Date(osm.fetchedAt).toLocaleDateString()}, offline fallback)`
+                  : `live via Overpass (${new Date(osm.fetchedAt).toLocaleDateString()})`
+            } · real footprints & roads, heights partly estimated · not an official university map`
           : 'Schematic layout with public landmark names — not surveyed, and not for real navigation.'}
       </p>
 
@@ -1043,9 +1066,9 @@ export default function App() {
               </div>
             ))}
           </div>
-          <div className="chips">
+          <div className="assistant-chips" role="group" aria-label="Quick campus questions">
             {ASSISTANT_CHIPS.map((chip) => (
-              <button key={chip} className="chip" onClick={() => ask(chip)}>{chip}</button>
+              <button key={chip} type="button" className="chip" onClick={() => ask(chip)}>{chip}</button>
             ))}
           </div>
           <form
@@ -1536,7 +1559,7 @@ export default function App() {
           </p>
         </>
       )}
-      {view === '3d' && mode === 'aerial' && (
+      {view === '3d' && mode === 'aerial' && !assistantOpen && !settingsOpen && !helpOpen && !welcomeOpen && (
         <CampusInfoWidget
           weather={weather}
           buildingsCount={osm?.buildings.length ?? 0}
@@ -1544,6 +1567,7 @@ export default function App() {
           placesCount={entries.length}
           environmentLabel={ENVIRONMENT_PRESETS[lighting].label}
           isReal={isReal}
+          osmSource={osm?.sourceKind}
         />
       )}
 
@@ -1566,7 +1590,12 @@ export default function App() {
             startTour();
           } else if (tab === 'ai') {
             setSheetSnap('collapsed');
-            setAssistantOpen((v) => !v);
+            setAssistantOpen((v) => {
+              const next = !v;
+              if (next) setPanelOpen(false);
+              else setPanelOpen(true);
+              return next;
+            });
           }
         }}
       />
