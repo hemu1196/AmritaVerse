@@ -2,6 +2,8 @@
 
 **Explore Your Campus Beyond Reality.**
 
+**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse
+
 Real-map 3D smart campus of Amrita Vishwa Vidyapeetham, Coimbatore
 (Ettimadai). Student prototype — not official. Approximations are
 labelled in-app.
