@@ -1,6 +1,60 @@
 {
-  "version": "7.1.0",
+  "version": "8.0.0",
   "models": [
+    {
+      "id": "academic/library-crown",
+      "name": "Central Library Copper Dome, Clerestory Drum & Lantern",
+      "file": "models/academic/central-library-crown.glb",
+      "enabled": true,
+      "replacesName": "procedural-library-dome",
+      "centerLocal": {
+        "x": -64.16,
+        "z": -80.77
+      },
+      "rotationY": 0.0,
+      "heightM": 13.7,
+      "bytes": 251028,
+      "vertices": 8700,
+      "triangles": 2900,
+      "status": "live-integrated (snaps to real OSM interior roof anchor; embedded copper patina PNG)",
+      "license": "Original AmritaVerse asset (MIT)"
+    },
+    {
+      "id": "academic/auditorium-vault",
+      "name": "Auditorium Ribbed Standing-Seam Barrel Vault & Glazed Gables",
+      "file": "models/academic/auditorium-vault.glb",
+      "enabled": true,
+      "replacesName": "procedural-auditorium-roof",
+      "centerLocal": {
+        "x": 315.77,
+        "z": -99.41
+      },
+      "rotationY": 0.0,
+      "heightM": 6.8,
+      "bytes": 150936,
+      "vertices": 5388,
+      "triangles": 1796,
+      "status": "live-integrated (snaps to real OSM roof anchor; embedded metal + terracotta PNGs)",
+      "license": "Original AmritaVerse asset (MIT)"
+    },
+    {
+      "id": "academic/cir-atrium",
+      "name": "CIR Pitched Glazed Skylight Atrium",
+      "file": "models/academic/cir-atrium.glb",
+      "enabled": true,
+      "replacesName": "procedural-cir-atrium",
+      "centerLocal": {
+        "x": 240.64,
+        "z": -205.71
+      },
+      "rotationY": 0.0,
+      "heightM": 5.2,
+      "bytes": 32128,
+      "vertices": 1062,
+      "triangles": 354,
+      "status": "live-integrated (snaps to real OSM roof anchor; replaces procedural skylight)",
+      "license": "Original AmritaVerse asset (MIT)"
+    },
     {
       "id": "infrastructure/main-entrance",
       "name": "Amrita Main Entrance Welcome Pavilion (photo-inspired approx.)",

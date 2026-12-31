@@ -41,8 +41,23 @@ export async function loadEnabledGlbModels(
     for (const entry of enabled) {
       try {
         const gltf = await loader.loadAsync(entry.file);
-        gltf.scene.position.set(entry.centerLocal.x, 0, entry.centerLocal.z);
-        if (entry.rotationY) gltf.scene.rotation.y = entry.rotationY;
+        const old = entry.replacesName ? parent.getObjectByName(entry.replacesName) : undefined;
+        const anchor = old?.userData?.anchor as
+          | { x: number; y: number; z: number; rotY?: number; scale?: number; scaleX?: number; scaleZ?: number }
+          | undefined;
+        if (anchor) {
+          // Exact real-OSM interior roof anchor snapping (millimetre-aligned, zero drift!)
+          gltf.scene.position.set(anchor.x, anchor.y, anchor.z);
+          if (anchor.rotY) gltf.scene.rotation.y = anchor.rotY;
+          if (typeof anchor.scale === 'number') {
+            gltf.scene.scale.setScalar(anchor.scale);
+          } else if (typeof anchor.scaleX === 'number' || typeof anchor.scaleZ === 'number') {
+            gltf.scene.scale.set(anchor.scaleX ?? 1, 1, anchor.scaleZ ?? 1);
+          }
+        } else {
+          gltf.scene.position.set(entry.centerLocal.x, 0, entry.centerLocal.z);
+          if (entry.rotationY) gltf.scene.rotation.y = entry.rotationY;
+        }
         gltf.scene.name = `glb-${entry.id}`;
         gltf.scene.userData.buildingId = entry.id;
         gltf.scene.traverse((child) => {
@@ -55,10 +70,7 @@ export async function loadEnabledGlbModels(
         });
         parent.add(gltf.scene);
         // Hide matching procedural fallback cleanly so ZERO duplicate geometry exists!
-        if (entry.replacesName) {
-          const old = parent.getObjectByName(entry.replacesName);
-          if (old) old.visible = false;
-        }
+        if (old) old.visible = false;
         loadedIds.push(entry.id);
       } catch {
         // Keep procedural fallback visible if an optional GLB fails to load.

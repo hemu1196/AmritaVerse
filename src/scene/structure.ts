@@ -506,15 +506,18 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     // 5. Landmark-specific ROOF ARCHITECTURE strictly anchored inside the real footprint!
     const anchor = interiorAnchor(b.polygon, b.centroid, 14);
     if (kind === 'library' && anchor.clearance >= 6) {
-      // Shallow stepped copper/terracotta dome safely centred inside the 43-vertex Library roof!
+      // Procedural fallback dome — cleanly hidden by glbLoader.ts when central-library-crown.glb loads!
       const rDome = Math.min(13, Math.max(6.5, anchor.clearance * 0.72));
+      const libGrp = new THREE.Group();
+      libGrp.name = 'procedural-library-dome';
+      libGrp.userData.anchor = { x: anchor.point.x, y: h, z: anchor.point.z, rotY: 0, scale: rDome / 12.0 };
       const drum = new THREE.Mesh(
         new THREE.CylinderGeometry(rDome * 1.04, rDome * 1.08, 2.2, 28),
         M.cream,
       );
       drum.position.set(anchor.point.x, h + 1.1, anchor.point.z);
       drum.castShadow = true; drum.receiveShadow = true;
-      detail.add(drum);
+      libGrp.add(drum);
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(rDome, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
         M.copper,
@@ -522,10 +525,11 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
       dome.scale.set(1, 0.56, 1);
       dome.position.set(anchor.point.x, h + 2.1, anchor.point.z);
       dome.castShadow = true;
-      detail.add(dome);
+      libGrp.add(dome);
       const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.45, 2.4, 10), M.gold);
       finial.position.set(anchor.point.x, h + 2.1 + rDome * 0.56 + 1.1, anchor.point.z);
-      detail.add(finial);
+      libGrp.add(finial);
+      detail.add(libGrp);
     } else if (kind === 'ab2' && entrance) {
       // Twin peach stair towers anchored safely just INSIDE the entrance wing!
       for (const side of [-1, 1]) {
@@ -541,12 +545,23 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
         detail.add(cap);
       }
     } else if ((kind === 'auditorium' || kind === 'amriteshwari') && entrance) {
-      // Ribbed bright silver-white barrel roof framed by terracotta gable eaves (REF-04)
+      // Ribbed bright silver-white barrel roof framed by terracotta gable eaves (procedural fallback;
+      // cleanly hidden by glbLoader.ts when auditorium-vault.glb loads for the Auditorium!)
       const edgesSorted = [...edges].sort((a, b2) => b2.length - a.length);
       const mainEdge = edgesSorted[0];
       const wLen = mainEdge.length;
       const dSpan = Math.max(12, Math.min(38, area / Math.max(12, wLen)));
       const roofCol = kind === 'auditorium' ? M.steel : M.terracotta;
+      const audGrp = new THREE.Group();
+      if (kind === 'auditorium') {
+        audGrp.name = 'procedural-auditorium-roof';
+        audGrp.userData.anchor = {
+          x: anchor.point.x, y: h, z: anchor.point.z,
+          rotY: mainEdge.rotY + Math.PI / 2,
+          scaleX: dSpan / 30.0,
+          scaleZ: wLen / 82.0,
+        };
+      }
       const barrel = new THREE.Mesh(
         new THREE.CylinderGeometry(dSpan * 0.46, dSpan * 0.46, wLen * 0.88, 28, 1, false, 0, Math.PI),
         roofCol,
@@ -557,30 +572,40 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
       barrel.scale.set(0.32, 1, 1);
       barrel.position.set(anchor.point.x, h + 0.25, anchor.point.z);
       barrel.castShadow = true;
-      detail.add(barrel);
+      audGrp.add(barrel);
       // Terracotta fascia eaves along both long sides
       for (const side of [-1, 1]) {
         const ex = anchor.point.x + mainEdge.nx * side * (dSpan * 0.44);
         const ez = anchor.point.z + mainEdge.nz * side * (dSpan * 0.44);
-        addBox(detail, 2.2, 0.55, wLen * 0.94, M.terracotta, ex, h + 0.45, ez, mainEdge.rotY + Math.PI / 2);
+        addBox(audGrp, 2.2, 0.55, wLen * 0.94, M.terracotta, ex, h + 0.45, ez, mainEdge.rotY + Math.PI / 2);
       }
+      detail.add(audGrp);
     } else if (kind === 'cir' && anchor.clearance >= 8) {
-      // CIR grand central glazed skylight atrium (REF-04)
+      // CIR grand central glazed skylight atrium (procedural fallback; replaced by cir-atrium.glb!)
       const rot = entrance?.rotY ?? 0;
       const sw = Math.min(26, anchor.clearance * 1.15);
       const sd = Math.min(14, anchor.clearance * 0.72);
-      addBox(detail, sw + 1.4, 0.9, sd + 1.4, M.white, anchor.point.x, h + 0.45, anchor.point.z, rot);
+      const cirGrp = new THREE.Group();
+      cirGrp.name = 'procedural-cir-atrium';
+      cirGrp.userData.anchor = {
+        x: anchor.point.x, y: h, z: anchor.point.z,
+        rotY: rot,
+        scaleX: sw / 24.0,
+        scaleZ: sd / 14.0,
+      };
+      addBox(cirGrp, sw + 1.4, 0.9, sd + 1.4, M.white, anchor.point.x, h + 0.45, anchor.point.z, rot);
       const sky = new THREE.Mesh(
         new THREE.BoxGeometry(sw, 0.45, sd),
         new THREE.MeshStandardMaterial({ color: '#6ba5cc', roughness: 0.16, metalness: 0.48 }),
       );
       sky.position.set(anchor.point.x, h + 1.05, anchor.point.z);
       sky.rotation.y = rot;
-      detail.add(sky);
+      cirGrp.add(sky);
       for (let m = -2; m <= 2; m++) {
-        addBox(detail, 0.35, 0.55, sd + 0.2, M.white,
+        addBox(cirGrp, 0.35, 0.55, sd + 0.2, M.white,
           anchor.point.x + Math.cos(rot) * (m * sw * 0.2), h + 1.12, anchor.point.z - Math.sin(rot) * (m * sw * 0.2), rot);
       }
+      detail.add(cirGrp);
     } else if (kind === 'hostel' && area >= 2100 && anchor.clearance >= 14) {
       // REAL open-air courtyard punched out in osmWorld.ts — add inner parapets,
       // terracotta sloped coping eaves, and GROUND-LEVEL courtyard trees (zero rooftop turf!).
