@@ -28,8 +28,11 @@ import { THEMED_TOURS, encyclopediaFor } from '../tour/themed';
 import LoadingOverlay from '../components/LoadingOverlay';
 import MapControlCluster from '../components/MapControlCluster';
 import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
-import { IconMenu } from '../components/Icons';
+import CampusInfoWidget from '../components/CampusInfoWidget';
+import { IconBuilding, IconMenu, IconSun } from '../components/Icons';
 import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
+import { fetchCoimbatoreWeather, type LiveWeather } from '../services/weather';
+import { compactLabel } from '../scene/labels';
 
 /** Unified directory entry: real OSM place, or schematic fallback place. */
 interface Entry {
@@ -99,6 +102,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState(15);
   const [loaderMounted, setLoaderMounted] = useState(true);
+  const [weather, setWeather] = useState<LiveWeather | null>(null);
   const [soundVolume, setSoundVolume] = useState(0.5);
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>(() =>
     typeof window !== 'undefined' && window.innerWidth <= 760 ? 'collapsed' : 'mid',
@@ -456,6 +460,16 @@ export default function App() {
   };
 
 
+  // Fetch live Coimbatore weather (free, zero-key Open-Meteo; graceful offline fallback).
+  useEffect(() => {
+    let alive = true;
+    void fetchCoimbatoreWeather().then((w) => { if (alive) setWeather(w); });
+    const id = setInterval(() => {
+      void fetchCoimbatoreWeather().then((w) => { if (alive) setWeather(w); });
+    }, 600000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
   // Honest milestone-driven loading progress (zero random/fabricated values).
   useEffect(() => {
     if (dataStatus !== 'loading') {
@@ -733,17 +747,21 @@ export default function App() {
 
       <header className="topbar">
         <div className="brand">
-          <strong>AmritaVerse AI</strong>
+          <strong>AmritaVerse</strong>
           <span className="tagline">Explore Your Campus Beyond Reality</span>
           <span>
             {isReal
               ? `Amrita Coimbatore · real map (${counts})`
               : dataStatus === 'loading'
-                ? 'Amrita Coimbatore · loading real OpenStreetMap data…'
+                ? 'Amrita Coimbatore · loading OpenStreetMap data…'
                 : 'Amrita Coimbatore · schematic fallback (offline)'}
           </span>
         </div>
         <div className="topbar-actions">
+          <span className="weather-chip desktop-only-env" title={weather ? `Live Coimbatore weather: ${weather.label}` : 'Weather unavailable offline'}>
+            <IconSun size={14} />
+            <span>{weather ? `${weather.tempC}°C` : '--'}</span>
+          </span>
           <div className="segmented" role="group" aria-label="View">
             <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D</button>
             <button
@@ -860,6 +878,10 @@ export default function App() {
           onCompass={() => { sceneRef.current?.resetCamera(); setCompass(sceneRef.current?.compassDeg ?? 0); }}
           onToggleOrtho={() => { const next = !ortho; setOrtho(next); sceneRef.current?.setOrthographic(next); }}
           onInclination={(v) => { setInclination(v); sceneRef.current?.setInclination(v); setCompass(sceneRef.current?.compassDeg ?? 0); }}
+          onFullscreen={() => {
+            if (document.fullscreenElement) void document.exitFullscreen?.();
+            else void document.documentElement.requestFullscreen?.();
+          }}
         />
       )}
 
@@ -998,9 +1020,9 @@ export default function App() {
       {welcomeOpen && <WelcomeDemo onClose={() => setWelcomeOpen(false)} />}
 
       {assistantOpen && (
-        <section className="assistant card" aria-label="AmritaVerse AI assistant">
+        <section className="assistant card" aria-label="Campus Assistant">
           <div className="tour-head">
-            <strong>AmritaVerse AI</strong>
+            <strong>Campus Assistant</strong>
             <button onClick={() => setAssistantOpen(false)} aria-label="Close assistant">×</button>
           </div>
           <p className="assistant-note">
@@ -1139,17 +1161,39 @@ export default function App() {
           )}
 
           <ul className="results">
-            {results.slice(0, 140).map((e) => (
-              <li key={e.id}>
-                <button
-                  className={selected?.id === e.id ? 'result active' : 'result'}
-                  onClick={() => focusEntry(e)}
-                >
-                  <span>{e.name}</span>
-                  <small>{e.category}</small>
-                </button>
-              </li>
-            ))}
+            {results.slice(0, 140).map((e) => {
+              const isAb1 = /academic block\s*(1|i)\b|\bab[\s-]?1\b/i.test(e.name);
+              const fromEntry = routeFrom ? entries.find((x) => x.id === routeFrom) : null;
+              const distM = fromEntry && fromEntry.id !== e.id
+                ? Math.round(Math.hypot(e.x - fromEntry.x, e.z - fromEntry.z))
+                : null;
+              return (
+                <li key={e.id}>
+                  <button
+                    className={selected?.id === e.id ? 'result active bldg-card' : 'result bldg-card'}
+                    onClick={() => focusEntry(e)}
+                  >
+                    <span className="bldg-thumb" aria-hidden="true">
+                      {isAb1 ? (
+                        <img src="images/loading-hero-wide.webp" alt="" />
+                      ) : (
+                        <IconBuilding size={18} />
+                      )}
+                    </span>
+                    <span className="bldg-meta">
+                      <span className="bldg-title">{e.name}</span>
+                      <span className="bldg-sub">
+                        <span className="bldg-id">{compactLabel(e.name)}</span>
+                        <span className="bldg-cat">{e.category}</span>
+                        {distM !== null && (
+                          <span className="bldg-dist">{distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${distM} m`} est.</span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
             {results.length > 140 && (
               <li className="empty">Showing first 140 of {results.length} — refine your search.</li>
             )}
@@ -1492,6 +1536,17 @@ export default function App() {
           </p>
         </>
       )}
+      {view === '3d' && mode === 'aerial' && (
+        <CampusInfoWidget
+          weather={weather}
+          buildingsCount={osm?.buildings.length ?? 0}
+          roadsCount={osm?.roads.length ?? 0}
+          placesCount={entries.length}
+          environmentLabel={ENVIRONMENT_PRESETS[lighting].label}
+          isReal={isReal}
+        />
+      )}
+
       <MobileBottomNav
         activeTab={mobileTab}
         onSelect={(tab) => {

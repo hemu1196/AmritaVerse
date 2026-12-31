@@ -1288,8 +1288,13 @@ export class CampusScene {
     const curvePoints = points.map(([x, z]) => new THREE.Vector3(x, 0.55, z));
     this.routeCurve = new THREE.CatmullRomCurve3(curvePoints, false, 'catmullrom', 0.08);
     const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(this.routeCurve, Math.max(24, points.length * 10), 0.38, 8),
-      new THREE.MeshStandardMaterial({ color: '#ffb703', emissive: '#b97e00', emissiveIntensity: 0.55 }),
+      new THREE.TubeGeometry(this.routeCurve, Math.max(24, points.length * 10), 0.55, 8),
+      new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.72,
+        roughness: 0.25,
+      }),
     );
     group.add(tube);
     const marker = (p: THREE.Vector3, color: string) => {

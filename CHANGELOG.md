@@ -2,6 +2,14 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [7.0.0] — 2026-12-31 (Midnight Navigator — Premium Smart Campus Dashboard)
+- **Official Rebrand to `AmritaVerse`:** Removed `"AmritaVerse AI"` from header, HTML title, manifest, loading screen, assistant header, package metadata, and README; AI Campus Assistant remains an integrated feature.
+- **Midnight Navigator Theme (`src/ui/tokens.css`, `src/ui/styles.css`):** Deep `#0B1929` / `#142B3D` / `#1E3448` dark-glass surfaces with restrained `#38BDF8` cyan borders, `#2563EB` royal blue, `#F8FAFC` / `#94A3B8` typography, and `#22C55E` success indicators. Daylight 3D campus stays crisp and bright.
+- **Rich Building Cards (`src/ui/App.tsx`):** Replaced plain directory list with dark-glass cards featuring the authorized AB-1 hero photo thumbnail (SVG icon tile for other buildings), short ID pill (`compactLabel`), category, straight-line distance estimate (`est.`), and cyan selection ring.
+- **Live Coimbatore Weather & Collapsible Campus Status Widget (`src/services/weather.ts`, `src/components/CampusInfoWidget.tsx`):** Fetches real zero-key Open-Meteo weather (with honest `Weather offline` fallback), live local IST clock, dynamic OSM map counts, and clearly labelled **`Shuttle · Sim`** status — zero fabricated live crowd/occupancy data.
+- **Glowing Cyan 3D Route Ribbon (`src/scene/CampusScene.ts`) & Fullscreen Control (`src/components/MapControlCluster.tsx`).**
+- **Cache Bust:** `package.json` → `7.0.0`, `public/sw.js` → `amritaverse-v7.0`.
+
 ## [6.1.0] — 2026-12-31 (Architectural Realism & Experience Polish)
 - **Unified Vector SVG Icon System (`src/components/Icons.tsx`):** Replaced Unicode glyphs (`⌕`, `⤳`, `◎`, `✦`, `+`, `−`, `⌂`, `▲`, `☰`) in `MobileBottomNav`, `MapControlCluster`, and mobile header with consistent 1.9px-stroke vector SVGs (zero dependencies, crisp on Retina/iOS Safari/Chrome).
 - **Enhanced Branded `LoadingOverlay` (`src/components/LoadingOverlay.tsx`, `public/images/loading-campus.webp`):** Added original compressed campus aerial backdrop (`80.9 KB` WebP), honest 4-stage loading progress copy (`data → terrain/roads → GLB models → controls`), and explicit OSM/estimated-height provenance note.

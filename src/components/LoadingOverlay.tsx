@@ -47,7 +47,7 @@ export default function LoadingOverlay({ progress, visible = true }: LoadingOver
 
       {/* Minimal top-left / top-center brand badge (subtle, never covers building) */}
       <header className="av-loader__top">
-        <span className="av-loader__tagline">Explore. Navigate. Experience.</span>
+        <span className="av-loader__tagline">Explore Your Campus Beyond Reality.</span>
       </header>
 
       {/* Lower cinematic content anchored in the dark asphalt foreground below the statue */}
@@ -56,9 +56,9 @@ export default function LoadingOverlay({ progress, visible = true }: LoadingOver
           <span className="av-loader__title-white">Amrita</span>
           <span className="av-loader__title-blue">Verse</span>
         </h1>
-        <p className="av-loader__subtitle">An Immersive 3D Campus Experience</p>
+        <p className="av-loader__subtitle">Immersive Smart Campus Explorer</p>
         <p className="av-loader__desc">
-          Discover Amrita Coimbatore through interactive 3D exploration, intelligent navigation and virtual campus tours.
+          An immersive 3D campus exploration and intelligent navigation experience.
         </p>
 
         <div className="av-loader__progress">
@@ -79,7 +79,7 @@ export default function LoadingOverlay({ progress, visible = true }: LoadingOver
         </div>
 
         <footer className="av-loader__footer">
-          An independent student project &middot; Developed by Hemachandra Pinjala.
+          Independent student project &middot; Developed by Hemachandra Pinjala.
         </footer>
       </main>
     </div>

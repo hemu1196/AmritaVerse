@@ -759,3 +759,243 @@ button { min-height: 44px; }
 
 /* Global overflow safety */
 html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
+
+/* ============================================================================
+   MIDNIGHT NAVIGATOR PREMIUM DARK-GLASS DASHBOARD (v7.0)
+   Restrained #38BDF8 cyan borders over #0B1929 / #142B3D frosted surfaces.
+   Note: Daylight 3D campus remains crisp & bright regardless of UI theme.
+   ============================================================================ */
+.app {
+  color: var(--av-text);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.topbar {
+  background: linear-gradient(180deg, rgba(11, 25, 41, 0.94), rgba(20, 43, 61, 0.84));
+  border-bottom: 1px solid rgba(56, 189, 248, 0.24);
+  backdrop-filter: blur(14px);
+}
+.brand strong { color: #f8fafc; font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; letter-spacing: -0.015em; }
+.brand .tagline { color: #38bdf8; font-style: normal; font-weight: 500; }
+.brand span { color: #94a3b8; }
+
+.weather-chip {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.34rem 0.72rem; border-radius: 999px;
+  background: rgba(20, 43, 61, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #e0f2fe; font-size: 0.78rem; font-weight: 600;
+  white-space: nowrap; flex-shrink: 0;
+}
+.weather-chip svg { color: #fbbf24; }
+
+.topbar-actions .segmented {
+  background: rgba(30, 52, 72, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+}
+.topbar-actions .segmented button.active {
+  background: linear-gradient(135deg, #2563eb, #0284c7);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+}
+.topbar-actions button.primary {
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  border: 1px solid rgba(56, 189, 248, 0.52);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.24);
+}
+.topbar-actions .env-picker select {
+  background: rgba(20, 43, 61, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.more-menu, .more-menu.card {
+  background: rgba(11, 25, 41, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  box-shadow: var(--av-shadow-lg);
+}
+.more-menu button:hover {
+  background: rgba(37, 99, 235, 0.42);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+/* Dark-Glass Left Campus Explorer, Settings, Assistant & Help */
+.card, .panel, .settings, .assistant, .help, .welcome {
+  background: rgba(11, 25, 41, 0.86);
+  color: var(--av-text);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  box-shadow: var(--av-cyan-glow);
+  backdrop-filter: blur(14px);
+}
+.panel h2, .settings h2, .help h2, .welcome h2, .tour-head strong, .saved-places h3 {
+  color: #38bdf8;
+}
+.search-label { color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; }
+.panel input[type='search'], .route-box select, .assistant-form input, .corrections textarea, .settings select {
+  background: rgba(20, 43, 61, 0.9);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.26);
+}
+.panel input[type='search']::placeholder, .assistant-form input::placeholder { color: #94a3b8; }
+.panel input[type='search']:focus, .route-box select:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+  outline: none;
+}
+
+.chip {
+  background: rgba(30, 52, 72, 0.75);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.chip:hover { border-color: #38bdf8; color: #f8fafc; }
+.chip.active {
+  background: rgba(37, 99, 235, 0.38);
+  color: #f8fafc;
+  border-color: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+}
+
+/* Rich Building Directory Cards */
+.results { gap: 0.42rem; }
+.bldg-card {
+  display: flex; align-items: center; gap: 0.65rem;
+  width: 100%; padding: 0.48rem 0.62rem;
+  border-radius: 12px; text-align: left;
+  background: rgba(20, 43, 61, 0.84);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.bldg-card:hover {
+  background: rgba(30, 52, 72, 0.94);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+.bldg-card.active {
+  background: rgba(20, 48, 78, 0.96);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4), 0 0 16px rgba(56, 189, 248, 0.16);
+}
+.bldg-thumb {
+  width: 44px; height: 40px; flex-shrink: 0;
+  border-radius: 8px; overflow: hidden;
+  display: grid; place-items: center;
+  background: rgba(37, 99, 235, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  color: #38bdf8;
+}
+.bldg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bldg-meta { display: flex; flex-direction: column; gap: 0.18rem; min-width: 0; flex: 1; }
+.bldg-title { font-size: 0.84rem; font-weight: 600; color: #f8fafc; line-height: 1.25; }
+.bldg-sub { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; font-size: 0.69rem; }
+.bldg-id {
+  padding: 0.08rem 0.36rem; border-radius: 6px;
+  background: rgba(56, 189, 248, 0.16); color: #7dd3fc; font-weight: 600;
+}
+.bldg-cat { color: #94a3b8; text-transform: capitalize; }
+.bldg-dist { margin-left: auto; color: #22c55e; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.panel .segmented { background: rgba(30, 52, 72, 0.8); border: 1px solid rgba(56, 189, 248, 0.2); }
+.panel .segmented button { color: #cbd5e1; }
+.panel .segmented button.active { background: #2563eb; color: #ffffff; }
+.panel button:not(.chip):not(.bldg-card):not(.active):not(.sheet-handle-btn) {
+  background: rgba(30, 52, 72, 0.82); color: #f8fafc; border-color: rgba(56, 189, 248, 0.26);
+}
+.panel button.primary {
+  background: linear-gradient(135deg, #2563eb, #0284c7);
+  color: #ffffff; border-color: rgba(56, 189, 248, 0.55);
+}
+.route-summary { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+.route-error { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
+.chat.assistant-msg { background: rgba(30, 52, 72, 0.92); color: #f1f5f9; border: 1px solid rgba(56, 189, 248, 0.18); }
+.chat.user { background: linear-gradient(135deg, #2563eb, #0284c7); color: #ffffff; }
+.place-card dl { color: #cbd5e1; }
+.place-card dt { color: #7dd3fc; }
+.settings button, .help button, .assistant button {
+  background: rgba(30, 52, 72, 0.85); color: #f8fafc; border-color: rgba(56, 189, 248, 0.26);
+}
+.settings button:hover, .help button:hover, .assistant button:hover {
+  border-color: #38bdf8;
+}
+.settings fieldset { border-color: rgba(56, 189, 248, 0.22); }
+.settings input[type='range'] { accent-color: #38bdf8; }
+.sheet-grab-bar { background: rgba(148, 163, 184, 0.55); }
+
+/* Right-Side Compact Midnight Navigator Camera Controls */
+.map-controls button {
+  min-width: 40px; min-height: 40px; border-radius: 12px;
+  background: rgba(11, 25, 41, 0.88);
+  color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 8px 22px rgba(4, 12, 24, 0.36);
+}
+.map-controls button:hover { border-color: #38bdf8; color: #38bdf8; }
+.map-controls button.active { background: #2563eb; color: #ffffff; border-color: #38bdf8; }
+.map-controls .compass span { color: #38bdf8; }
+.map-controls .inclination {
+  background: rgba(11, 25, 41, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #e2e8f0;
+}
+.map-controls .inclination input { accent-color: #38bdf8; }
+
+/* Bottom-Right Collapsible Campus Status & Weather Widget */
+.campus-widget {
+  position: fixed; right: 0.85rem; bottom: 2.65rem; z-index: var(--av-z-widget);
+  width: 268px; padding: 0.72rem 0.82rem; border-radius: 16px;
+  background: rgba(11, 25, 41, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: var(--av-cyan-glow);
+  color: #f8fafc;
+}
+.campus-widget-head {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;
+}
+.campus-widget-head strong { font-size: 0.78rem; color: #38bdf8; letter-spacing: 0.03em; }
+.campus-widget-close {
+  min-width: 26px; min-height: 26px; padding: 0; border-radius: 8px;
+  display: grid; place-items: center;
+  background: rgba(30, 52, 72, 0.7); color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.campus-widget-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+.cw-tile {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 0.42rem 0.25rem; border-radius: 10px;
+  background: rgba(20, 43, 61, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.14);
+}
+.cw-ico { color: #38bdf8; margin-bottom: 0.15rem; }
+.cw-val { font-size: 0.84rem; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; }
+.cw-lbl { font-size: 0.62rem; color: #94a3b8; line-height: 1.15; margin-top: 0.08rem; }
+.campus-widget-meta { margin: 0.48rem 0 0; font-size: 0.66rem; color: #94a3b8; text-align: center; }
+.campus-widget-pill {
+  position: fixed; right: 0.85rem; bottom: 2.65rem; z-index: var(--av-z-widget);
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  min-height: 36px; padding: 0.35rem 0.8rem; border-radius: 999px;
+  background: rgba(11, 25, 41, 0.9); color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.36); font-size: 0.78rem; font-weight: 600;
+}
+
+.mobile-bottom-nav {
+  background: rgba(11, 25, 41, 0.95);
+  border-top: 1px solid rgba(56, 189, 248, 0.28);
+}
+.mobile-bottom-nav button { color: #94a3b8; }
+.mobile-bottom-nav button.active { background: rgba(37, 99, 235, 0.28); color: #38bdf8; }
+.mobile-mode-strip {
+  background: rgba(11, 25, 41, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.disclaimer, .prototype-badge {
+  background: rgba(11, 25, 41, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  color: #cbd5e1;
+}
+
+@media (max-width: 760px) {
+  .campus-widget, .campus-widget-pill { display: none; }
+  .fs-btn { display: none; }
+  .panel { border-top: 2px solid #38bdf8; }
+}
+@media (max-height: 480px) {
+  .campus-widget, .campus-widget-pill { display: none; }
+  .fs-btn { display: none; }
+}
