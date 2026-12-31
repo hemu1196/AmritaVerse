@@ -506,12 +506,12 @@ export class CampusScene {
       this.scene.add(mesh);
     };
 
-    // Foreground forested foothills (rich dark Coimbatore emerald-olive, 2.0–3.2 km)
-    makeRidge(2050, 3250, 340, '#3a5d3d', 0.4, Math.PI * 0.52, Math.PI * 1.32);
-    // Main Western Ghats mountain range (west -> northwest -> north, 2.75–4.5 km)
-    makeRidge(2750, 4550, 640, '#446368', 2.1, Math.PI * 0.36, Math.PI * 1.58);
-    // Distant misty Palakkad Gap / Nilgiri peaks (3.8–5.6 km)
-    makeRidge(3850, 5650, 760, '#5e7e92', 3.4, -Math.PI * 0.15, Math.PI * 2.1);
+    // Foreground forested foothills (rich Coimbatore emerald-olive, 2.0–3.2 km)
+    makeRidge(2050, 3250, 360, '#2f5236', 0.4, Math.PI * 0.52, Math.PI * 1.32);
+    // Main Western Ghats mountain range (deep blue-sage ridges, 2.75–4.55 km)
+    makeRidge(2750, 4550, 680, '#36505e', 2.1, Math.PI * 0.36, Math.PI * 1.58);
+    // Distant misty Palakkad Gap / Nilgiri peaks (muted atmospheric slate, 3.85–5.65 km)
+    makeRidge(3850, 5650, 780, '#4c667c', 3.4, -Math.PI * 0.15, Math.PI * 2.1);
   }
 
   private buildRoads() {

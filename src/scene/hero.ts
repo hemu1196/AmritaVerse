@@ -25,7 +25,7 @@ import { AB1, letteringRuns } from '../data/ab1';
 import { interiorGridPoints, polygonEdges } from './polyGeom';
 
 export interface Bookmark {
-  id: 'ab1-front' | 'ab1-oblique' | 'palm-avenue';
+  id: 'ab1-front' | 'ab1-oblique' | 'palm-avenue' | 'rail-crossing' | 'main-entrance';
   label: string;
   target: { x: number; z: number };
   azimuth: number;
@@ -1158,9 +1158,11 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     }
   }
 
-  // ---------- Animated passenger train on the REAL south OSM railway (optional layer).
+  // ---------- Animated passenger train on the REAL south OSM railway (optional layer)
+  //            + generic crossing barrier demonstration at real OSM crossing (42.9, 512.3).
   {
-    const train = new THREE.Group();
+    const trainRoot = new THREE.Group();
+    const procTrain = new THREE.Group();
     const locoMat = new THREE.MeshStandardMaterial({ color: '#1f539e', roughness: 0.42, metalness: 0.35 });
     const coachMat = new THREE.MeshStandardMaterial({ color: '#8f242e', roughness: 0.5, metalness: 0.2 });
     const loco = new THREE.Group();
@@ -1168,74 +1170,221 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     loco.add(box(15.2, 0.5, 3.3, MAT.white, 0, 4.45, 0));
     loco.add(box(15.2, 0.8, 3.3,
       new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.55 }), 0, 1.15, 0));
-    train.add(loco);
+    procTrain.add(loco);
     for (let i = 0; i < 4; i++) {
       const coach = new THREE.Group();
       coach.add(box(14, 3.1, 3.0, coachMat, 0, 2.35, 0));
       coach.add(box(14.2, 0.45, 3.2, MAT.stone, 0, 4.1, 0));
       coach.add(box(13.6, 0.88, 3.06, MAT.glassDark, 0, 3.0, 0));
       coach.position.x = -16.5 - i * 15.5;
-      train.add(coach);
+      procTrain.add(coach);
     }
-    railway.add(train);
+    trainRoot.add(procTrain);
+    railway.add(trainRoot);
+
+    // Dynamically load original articulated passenger-train.glb (zero duplicate geometry!)
+    void import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
+      const loader = new GLTFLoader();
+      loader.loadAsync('models/railway/passenger-train.glb').then((gltf) => {
+        gltf.scene.traverse((child) => {
+          const m = child as THREE.Mesh;
+          if (m.isMesh) {
+            m.castShadow = true;
+            m.receiveShadow = true;
+          }
+        });
+        procTrain.visible = false;
+        trainRoot.add(gltf.scene);
+      }).catch(() => { /* keep procedural fallback train visible */ });
+    }).catch(() => { /* offline fallback */ });
+
+    // ---------- Curated public welcome plaza beside main-entrance.glb (66.5, 491.5)
+    //            (photo-inspired decorative exterior — zero security/biometric systems).
+    {
+      const plaza = new THREE.Group();
+      plaza.position.set(66.5, 0, 491.5);
+      plaza.rotation.y = -0.35;
+      const paverMat = new THREE.MeshStandardMaterial({ color: '#b5aea0', roughness: 0.92 });
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(28, 0.14, 16), paverMat);
+      apron.position.set(0, 0.07, 1.0);
+      apron.receiveShadow = true;
+      plaza.add(apron);
+      // Low decorative hedge planters flanking welcome signage wing walls
+      const hedgeMat = new THREE.MeshStandardMaterial({ color: '#2f5d32', roughness: 0.95 });
+      const flowerMat = new THREE.MeshStandardMaterial({ color: '#c44d34', roughness: 0.9 });
+      for (const side of [-1, 1]) {
+        const bed = box(4.8, 0.52, 1.35, hedgeMat, side * 9.8, 0.34, 3.6);
+        bed.receiveShadow = true;
+        plaza.add(bed);
+        for (let fi = -1; fi <= 1; fi++) {
+          const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 5), flowerMat);
+          bloom.position.set(side * 9.8 + fi * 1.4, 0.68, 3.6);
+          plaza.add(bloom);
+        }
+      }
+      // Subtle public university welcome monument board beside approach road
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 512; signCanvas.height = 128;
+      const sg = signCanvas.getContext('2d')!;
+      sg.fillStyle = '#3b2419';
+      sg.fillRect(0, 0, 512, 128);
+      sg.strokeStyle = '#d4af37';
+      sg.lineWidth = 6;
+      sg.strokeRect(8, 8, 496, 112);
+      sg.fillStyle = '#f8e6a8';
+      sg.font = 'bold 46px system-ui, sans-serif';
+      sg.textAlign = 'center';
+      sg.textBaseline = 'middle';
+      sg.fillText('AMRITA', 256, 52);
+      sg.font = '600 22px system-ui, sans-serif';
+      sg.fillStyle = '#f0e6d2';
+      sg.fillText('VISHWA VIDYAPEETHAM', 256, 92);
+      const signTex = new THREE.CanvasTexture(signCanvas);
+      signTex.colorSpace = THREE.SRGBColorSpace;
+      const signBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.8, 1.45),
+        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 }),
+      );
+      signBoard.position.set(-9.8, 1.25, 2.55);
+      plaza.add(signBoard);
+      const signBack = signBoard.clone();
+      signBack.rotation.y = Math.PI;
+      signBack.position.set(9.8, 1.25, 2.55);
+      plaza.add(signBack);
+      hero.add(plaza);
+      // Add curated royal entrance palms framing the welcome pavilion
+      hero.add(royalPalms([
+        { x: 52.0, z: 486.0, h: 11.2, rot: 0.4 },
+        { x: 54.5, z: 481.5, h: 10.6, rot: 1.5 },
+        { x: 81.0, z: 488.5, h: 11.0, rot: 2.3 },
+        { x: 83.5, z: 494.0, h: 10.2, rot: 0.9 },
+      ]));
+    }
+
+    // Add real-world arrival tour bookmarks (public entrance & crossing demo)
+    bookmarks.push(
+      {
+        id: 'rail-crossing',
+        label: 'Crossing (Demo)',
+        photo: 'photos/r04-avenue.jpg',
+        caption: 'Generic railway crossing & animated passenger train demonstration on real OSM double track (illustrative timing).',
+        target: { x: 42.9, z: 512.3 },
+        radius: 68,
+        polar: 1.06,
+        azimuth: -0.45,
+      },
+      {
+        id: 'main-entrance',
+        label: 'Welcome Pavilion',
+        photo: 'photos/r04-avenue.jpg',
+        caption: 'Photo-inspired public campus welcome pavilion exterior (approximate GLB model, terracotta tiled roof, non-security exterior).',
+        target: { x: 64.0, z: 493.0 },
+        radius: 44,
+        polar: 1.15,
+        azimuth: -0.35,
+      },
+    );
 
     const realRail = data.railways?.[0];
     if (realRail && realRail.points.length >= 2) {
-      // Clip the real OSM railway polyline near campus bounds so the train loops smoothly
+      // Clip the real OSM north railway polyline near campus bounds so the train runs cleanly
       const clipped = realRail.points.filter(
         (p) => p.x >= data.bounds.minX - 450 && p.x <= data.bounds.maxX + 450 &&
                p.z >= data.bounds.minZ - 200 && p.z <= data.bounds.maxZ + 600,
       );
       if (clipped.length >= 2) {
         const curve = new THREE.CatmullRomCurve3(
-          clipped.map((p) => new THREE.Vector3(p.x, 0.42, p.z)),
+          clipped.map((p) => new THREE.Vector3(p.x, 0.34, p.z)),
         );
         const totalLen = Math.max(200, curve.getLength());
-        const midPt = curve.getPointAt(0.5);
-        const midTan = curve.getTangentAt(0.5);
-        const label = labelSprite('Passenger train — conceptual on OSM track', 42);
-        label.position.set(midPt.x, 16, midPt.z);
+        // Find exact parameter `crossU` along track closest to real OSM level crossing (42.9, 512.3)
+        let crossU = 0.5;
+        let bestDist = Infinity;
+        for (let si = 0; si <= 240; si++) {
+          const su = si / 240;
+          const sp = curve.getPointAt(su);
+          const dd = Math.hypot(sp.x - 42.9, sp.z - 507.9);
+          if (dd < bestDist) { bestDist = dd; crossU = su; }
+        }
+        const label = labelSprite('Passenger train — demo simulation', 36);
+        label.position.set(42.9, 14, 507.9);
         railway.add(label);
 
-        // Conceptual animated crossing barriers (red/white striped arms; illustrative only)
+        // Generic animated crossing boom barriers at ACTUAL OSM level crossing (42.9, 512.3)
         const crossing = new THREE.Group();
-        crossing.position.set(midPt.x, 0, midPt.z);
-        crossing.rotation.y = Math.atan2(-midTan.z, midTan.x);
+        crossing.position.set(42.9, 0, 512.3);
         const barrierArms: THREE.Group[] = [];
-        const whiteMat = new THREE.MeshStandardMaterial({ color: '#f7f5ee', roughness: 0.6 });
-        const redMat = new THREE.MeshStandardMaterial({ color: '#c4322e', roughness: 0.55 });
-        const postMat = new THREE.MeshStandardMaterial({ color: '#3b4248', roughness: 0.65 });
+        const lampMats: THREE.MeshStandardMaterial[] = [];
+        const whiteMat = new THREE.MeshStandardMaterial({ color: '#f7f5ee', roughness: 0.55 });
+        const redMat = new THREE.MeshStandardMaterial({ color: '#c4322e', roughness: 0.5 });
+        const yellowMat = new THREE.MeshStandardMaterial({ color: '#e6b800', roughness: 0.55 });
+        const postMat = new THREE.MeshStandardMaterial({ color: '#2e343a', roughness: 0.65 });
         for (const side of [-1, 1]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.8, 8), postMat);
-          post.position.set(0, 0.9, side * 5.2);
+          // Road sits along Z across the east-west double track; mount barrier posts on ±X road shoulders
+          const postX = -side * 5.2;
+          const postZ = side * 9.8;
+          const base = box(0.75, 0.35, 0.75, postMat, postX, 0.18, postZ);
+          crossing.add(base);
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.9, 8), yellowMat);
+          post.position.set(postX, 1.15, postZ);
           crossing.add(post);
+          // Flashing crossing warning lamp mast (generic prop)
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.3, 8), postMat);
+          mast.position.set(postX, 1.65, postZ + side * 0.55);
+          crossing.add(mast);
+          const lampMat = new THREE.MeshStandardMaterial({
+            color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.1, roughness: 0.25,
+          });
+          lampMats.push(lampMat);
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lampMat);
+          lamp.position.set(postX, 3.38, postZ + side * 0.55);
+          crossing.add(lamp);
+          // Red & white striped boom arm spanning across the approach road
           const armPivot = new THREE.Group();
-          armPivot.position.set(0, 1.55, side * 5.2);
-          for (let seg = 0; seg < 6; seg++) {
+          armPivot.position.set(postX, 1.48, postZ);
+          for (let seg = 0; seg < 8; seg++) {
             const stripe = new THREE.Mesh(
-              new THREE.BoxGeometry(0.12, 0.16, 1.1),
+              new THREE.BoxGeometry(1.18, 0.15, 0.12),
               seg % 2 === 0 ? redMat : whiteMat,
             );
-            stripe.position.set(0, 0, -side * (0.65 + seg * 1.1));
+            stripe.position.set(side * (0.68 + seg * 1.18), 0, 0);
             armPivot.add(stripe);
           }
           crossing.add(armPivot);
           barrierArms.push(armPivot);
         }
+        // Subtle painted road stop lines before crossing
+        const stopMat = new THREE.MeshBasicMaterial({ color: '#e5e7eb' });
+        for (const side of [-1, 1]) {
+          const stop = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.42), stopMat);
+          stop.rotation.x = -Math.PI / 2;
+          stop.position.set(0, 0.18, side * 12.2);
+          crossing.add(stop);
+        }
         railway.add(crossing);
 
+        // Fictional crossing demonstration state machine (independent of real operations!)
         updaters.push((_dt, t) => {
-          const u = ((t * 22) / totalLen) % 1;
+          const u = ((t * 20) / totalLen) % 1;
           const pos = curve.getPointAt(u);
           const tan = curve.getTangentAt(u);
-          train.position.copy(pos);
-          train.rotation.y = Math.atan2(-tan.z, tan.x);
-          // Lower barriers smoothly as train approaches midpoint (u ≈ 0.5)
-          const distU = Math.abs(u - 0.5);
-          const closed = THREE.MathUtils.clamp(1 - (distU - 0.08) / 0.09, 0, 1);
-          const angle = (1 - closed) * 1.15;
-          barrierArms[0].rotation.x = -angle;
-          barrierArms[1].rotation.x = angle;
+          trainRoot.position.copy(pos);
+          trainRoot.rotation.y = Math.atan2(-tan.z, tan.x);
+          // Distance along spline to crossing (wrap-aware)
+          let du = Math.abs(u - crossU);
+          if (du > 0.5) du = 1 - du;
+          const metersToCross = du * totalLen;
+          // Warning (<180 m), Closed (<115 m), Smoothly opening (115..180 m)
+          const closed = THREE.MathUtils.clamp(1 - (metersToCross - 95) / 85, 0, 1);
+          const liftAngle = (1 - closed) * 1.24;
+          barrierArms[0].rotation.z = liftAngle;
+          barrierArms[1].rotation.z = -liftAngle;
+          const flash = closed > 0.08 && Math.floor(t * 3.5) % 2 === 0;
+          const em = flash ? 2.4 : closed > 0.08 ? 0.35 : 0.08;
+          lampMats[0].emissiveIntensity = em;
+          lampMats[1].emissiveIntensity = em;
+          // Keep label unobtrusive when train is close/far
+          label.position.set(pos.x, 12.5, pos.z);
         });
       }
     } else {
@@ -1251,10 +1400,10 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
       const label = labelSprite('Railway vignette — conceptual, not to scale', 40);
       label.position.set(cx, 16, z);
       railway.add(label);
-      train.position.set(x0, 0.85, z);
+      trainRoot.position.set(x0, 0.85, z);
       updaters.push((_dt, t) => {
         const span = length + 160;
-        train.position.x = x0 - 80 + ((t * 17) % span);
+        trainRoot.position.x = x0 - 80 + ((t * 17) % span);
       });
     }
   }

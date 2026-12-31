@@ -735,13 +735,23 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
         return { x: p.x + (dx / l) * 36, z: p.z + (dz / l) * 36 };
       });
       const wallMats: THREE.Matrix4[] = [];
+      const plinthMats: THREE.Matrix4[] = [];
       const capMats: THREE.Matrix4[] = [];
       const pillarMats: THREE.Matrix4[] = [];
+      const pillarCapMats: THREE.Matrix4[] = [];
       const drivableSegs = data.roads.filter((r) => r.drivable).flatMap((r) =>
         r.points.slice(0, -1).map((p, i) => ({ a: p, b: r.points[i + 1], w: r.width })),
       );
-      const clearOfRoad = (x: number, z: number) =>
-        !drivableSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 5.5);
+      const railSegs = (data.railways ?? []).flatMap((rw) =>
+        rw.points.slice(0, -1).map((p, i) => ({ a: p, b: rw.points[i + 1] })),
+      );
+      const clearOfCorridors = (x: number, z: number) => {
+        if (Math.hypot(x - 42.9, z - 512.3) < 28) return false;
+        if (Math.hypot(x - 66.5, z - 491.5) < 20) return false;
+        if (drivableSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 6.5)) return false;
+        if (railSegs.some((s) => Math.abs(s.a.x - x) < 90 && Math.abs(s.a.z - z) < 90 && distanceToSegment({ x, z }, s.a, s.b).dist < 7.5)) return false;
+        return true;
+      };
 
       for (let i = 0; i < hull.length; i++) {
         const a = hull[i];
@@ -749,25 +759,34 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
         const dx = b.x - a.x, dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
         if (len < 6) continue;
-        const steps = Math.max(1, Math.round(len / 16));
+        const steps = Math.max(1, Math.round(len / 14));
         const segLen = len / steps;
         const ry = Math.atan2(dx, dz);
         for (let k = 0; k < steps; k++) {
           const t0 = k / steps, t1 = (k + 1) / steps;
           const mx = a.x + dx * ((t0 + t1) / 2);
           const mz = a.z + dz * ((t0 + t1) / 2);
-          if (!clearOfRoad(mx, mz)) continue;
-          push(wallMats, mx, 1.25, mz, ry, 0.82, 2.5, segLen - 0.12);
-          push(capMats, mx, 2.58, mz, ry, 1.05, 0.28, segLen + 0.08);
+          if (!clearOfCorridors(mx, mz)) continue;
+          // Continuous foundation plinth grounded cleanly below grade (-0.35 m)
+          push(plinthMats, mx, 0.12, mz, ry, 0.96, 0.85, segLen + 0.14);
+          // Cream/ivory masonry bay
+          push(wallMats, mx, 1.42, mz, ry, 0.72, 2.15, segLen - 0.14);
+          // Warm terracotta/sandstone coping cap
+          push(capMats, mx, 2.58, mz, ry, 0.98, 0.24, segLen + 0.12);
           const px = a.x + dx * t0;
           const pz = a.z + dz * t0;
-          if (clearOfRoad(px, pz)) push(pillarMats, px, 1.5, pz, ry, 1.15, 3.0, 1.15);
+          if (clearOfCorridors(px, pz)) {
+            push(pillarMats, px, 1.45, pz, ry, 1.08, 3.15, 1.08);
+            push(pillarCapMats, px, 3.12, pz, ry, 1.32, 0.24, 1.32);
+          }
         }
       }
       if (wallMats.length) {
-        makeInstanced(unitBoxGeo, M.white, wallMats, false);
-        makeInstanced(unitBoxGeo, M.frame, capMats, false);
-        makeInstanced(unitBoxGeo, M.cream, pillarMats, false);
+        makeInstanced(unitBoxGeo, M.cream, plinthMats, false);
+        makeInstanced(unitBoxGeo, M.white, wallMats, true);
+        makeInstanced(unitBoxGeo, M.terracotta, capMats, false);
+        makeInstanced(unitBoxGeo, M.cream, pillarMats, true);
+        makeInstanced(unitBoxGeo, M.terracotta, pillarCapMats, false);
       }
     }
   }
