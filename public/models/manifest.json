@@ -1,5 +1,5 @@
 {
-  "version": "5.4.0",
+  "version": "5.4.1",
   "models": [
     {
       "id": "landmark/pool-pavilion",
@@ -103,6 +103,24 @@
       "triangles": 116,
       "status": "offline-staged (procedural hero richer; awaiting Blender sculpt)",
       "license": "Original AmritaVerse asset (OSM ODbL footprint provenance)"
+    },
+    {
+      "id": "campus/pitched-roofs",
+      "name": "Campus Pitched Terracotta & Standing-Seam Roofs",
+      "file": "models/campus/pitched-roofs.glb",
+      "enabled": true,
+      "centerLocal": {
+        "x": 0.0,
+        "z": 0.0
+      },
+      "rotationY": 0.0,
+      "heightM": 17.5,
+      "bytes": 23908,
+      "vertices": 492,
+      "triangles": 232,
+      "roofCount": 15,
+      "status": "live-integrated (embedded PBR PNG textures; real 3D sloped roofs)",
+      "license": "Original AmritaVerse asset (OSM ODbL footprints)"
     }
   ]
 }
