@@ -2,6 +2,17 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [5.4.0] — 2026-12-31 (Live GLB Integration, Organic Multi-Lobe Trees & 300 Draw Calls)
+- **Live zero-duplicate GLB integration (`public/models/landmarks/pool-pavilion.glb`, `src/scene/glbLoader.ts`):**
+  - Upgraded `pipeline/build_glb_models.py` to generate an architectural multi-material glTF 2.0 **Amrita Aquatic Pavilion** (`44.0 KB`, `696 tris`, stone piers, panoramic sky glazing + 7 white mullions, 9 tapered columns w/ bases & capitals, royal-navy fascia, hipped terracotta roof) snapped to the exact real-world OSM swimming pool frame (`-106.23, -308.14`, `ry=1.63391`).
+  - Enabled `pool-pavilion.glb` in `public/models/manifest.json` with `replacesName: "procedural-pool-pavilion"`; `glbLoader.ts` hides the procedural fallback cleanly on HTTP `200 OK` (zero duplicate geometry, seamless offline fallback).
+  - Upgraded the 5 offline-staged academic GLBs (hemispherical copper dome on Library, 18-segment barrel vault on Auditorium, hip roofs on AB I & AB II) and honestly documented live vs staged status in [docs/glb-asset-registry.md](docs/glb-asset-registry.md) and [docs/blender-setup.md](docs/blender-setup.md).
+- **Organic multi-lobe tropical trees (`src/scene/osmWorld.ts`):** Replaced single sphere broadleaf crowns with merged 4-lobe organic rain-tree crowns across all ~3,000 trees at **zero extra draw calls**.
+- **Draw-call & memory optimization (`src/scene/landmarks.ts`):** Batched running track lane loops into `1` `LineSegments`, football pitch lines, grandstand columns, floodlight masts, corner flags, court markings, pool lane ropes, starting blocks, and wayfinding sign posts into `InstancedMesh`es:
+  - Desktop draw calls: `386` → **`300`** (`-22.3%`, hit `250–300` target) · Geometries: `498` → **`424`** · JS Heap: `64.1 MB` → **`24.9 MB`**
+  - Mobile draw calls: `279` → **`237`** (`-15.1%`) · Geometries: `451` → **`389`**
+- **Verified:** `tsc -b` (`0` errors), `vitest run` (`16/16` files, **`94/94` tests passing**), `vite build` (`735 ms`), HTTP `200 OK` verified for `manifest.json` & `pool-pavilion.glb`, `0` console/page errors across 6 headless Chrome SwiftShader shots (including Western Ghats horizon & close-up GLB check).
+
 ## [5.3.0] — 2026-12-31 (Real Hollow Courtyard Hostels, Terracotta Roofs, Pool/Stadium & GLB Batch Pipeline)
 - **Real open-air courtyard hostels (`src/scene/polyGeom.ts`, `src/scene/osmWorld.ts`, `src/scene/structure.ts`):**
   - Added `computeCourtyardHole()` (+ unit test) to carve true interior courtyard openings inside large square/rectangular OSM hostel envelopes (such as **Maitheyi Bhavanam** and central hostel quadrangles) instead of solid flat roofs with painted rooftop grass.

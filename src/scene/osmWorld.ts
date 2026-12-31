@@ -6,6 +6,7 @@
  * distance-LOD sprites. Exterior geometry only.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   distanceToSegment, pointInPolygon,
   type OsmCategory, type OsmData,
@@ -699,29 +700,46 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     treePositions.push({ x, z, s: 0.72 + rand() * 1.15 });
   }
   const trunkGeo = new THREE.CylinderGeometry(0.2, 0.35, 3.8, isSmall ? 5 : 6);
-  const canopyGeo = new THREE.SphereGeometry(3.15, isSmall ? 7 : 9, isSmall ? 5 : 7);
+  // Organic 4-lobe tropical broadleaf crown merged into ONE InstancedMesh (ZERO extra draw calls!)
+  const lobeSpecs: [number, number, number, number, number, number][] = [
+    [0, 0.55, 0, 2.35, 1.85, 2.25],
+    [-1.45, -0.05, 0.75, 1.85, 1.45, 1.8],
+    [1.35, 0.05, -0.65, 1.9, 1.5, 1.75],
+    [0.2, -0.1, 1.45, 1.75, 1.4, 1.7],
+  ];
+  const lSegW = isSmall ? 5 : 6;
+  const lSegH = isSmall ? 4 : 5;
+  const lobes = lobeSpecs.map(([ox, oy, oz, rx, ry, rz]) => {
+    const g = new THREE.SphereGeometry(1, lSegW, lSegH);
+    g.scale(rx, ry, rz);
+    g.translate(ox, oy, oz);
+    return g;
+  });
+  const canopyGeo = mergeGeometries(lobes, false) ?? new THREE.SphereGeometry(3.0, lSegW, lSegH);
+  lobes.forEach((g) => g.dispose());
   const trunks = new THREE.InstancedMesh(
     trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5036', roughness: 0.96 }), treePositions.length,
   );
   // Lush sunlit tropical broadleaf canopies (rich emerald/olive/forest palette)
   const canopies = new THREE.InstancedMesh(
     canopyGeo,
-    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86 }),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }),
     treePositions.length,
   );
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const color = new THREE.Color();
   treePositions.forEach((p, i) => {
+    const yawQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (i * 2.39996) % (Math.PI * 2), 0));
     m.compose(new THREE.Vector3(p.x, 1.9 * p.s, p.z), q, new THREE.Vector3(p.s, p.s, p.s));
     trunks.setMatrixAt(i, m);
     m.compose(
-      new THREE.Vector3(p.x, (3.4 + 2.35) * p.s, p.z), q,
-      new THREE.Vector3(p.s * (0.98 + (i % 3) * 0.14), p.s * (0.82 + (i % 5) * 0.07), p.s * (0.96 + (i % 4) * 0.1)),
+      new THREE.Vector3(p.x, (3.4 + 2.0) * p.s, p.z), yawQ,
+      new THREE.Vector3(p.s * (0.95 + (i % 3) * 0.12), p.s * (0.86 + (i % 5) * 0.06), p.s * (0.94 + (i % 4) * 0.1)),
     );
     canopies.setMatrixAt(i, m);
     // Deep sunlit Coimbatore greens: fresh emerald -> lush olive -> forest canopy
-    color.setHSL(0.26 + (i % 9) * 0.012, 0.50 + (i % 4) * 0.04, 0.28 + (i % 6) * 0.032);
+    color.setHSL(0.26 + (i % 9) * 0.012, 0.50 + (i % 4) * 0.04, 0.27 + (i % 6) * 0.032);
     canopies.setColorAt(i, color);
   });
   trunks.castShadow = true;

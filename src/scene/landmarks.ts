@@ -158,7 +158,8 @@ function runningTrack(g: THREE.Group, data: OsmData) {
   infield.receiveShadow = true;
   track.add(infield);
 
-  // Crisp lane markings (concentric stadium loops)
+  // Crisp lane markings merged into ONE LineSegments draw call (saves 6 draw calls!)
+  const laneVerts: THREE.Vector3[] = [];
   for (let lane = 0; lane <= lanes; lane++) {
     const r = innerR + lane * laneW;
     const pts: THREE.Vector3[] = [];
@@ -171,24 +172,28 @@ function runningTrack(g: THREE.Group, data: OsmData) {
       const a = Math.PI / 2 + (i / segs) * Math.PI;
       pts.push(new THREE.Vector3(-straightHalf + Math.cos(a) * r, 0.15, Math.sin(a) * r));
     }
-    pts.push(pts[0].clone());
-    const lg = new THREE.BufferGeometry().setFromPoints(pts);
-    track.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: '#f7f4ea' })));
+    for (let i = 0; i < pts.length; i++) {
+      laneVerts.push(pts[i], pts[(i + 1) % pts.length]);
+    }
   }
+  track.add(new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(laneVerts),
+    new THREE.LineBasicMaterial({ color: '#f7f4ea' }),
+  ));
 
-  // Football pitch lines + center circle + goalposts
+  // Football pitch lines + penalty boxes batched into ONE InstancedMesh!
   const pw = Math.max(40, straightHalf * 1.9);
   const pd = Math.max(24, innerR * 1.32);
+  const lineBoxes: [number, number, number, number, number, number][] = [];
   for (const s of [-1, 1]) {
-    track.add(box(pw, 0.03, 0.25, MAT.line, 0, 0.15, s * pd / 2));
-    track.add(box(0.25, 0.03, pd, MAT.line, s * pw / 2, 0.15, 0));
-    // Penalty box: 4 crisp lines (eliminates z-fighting with infield!)
+    lineBoxes.push([pw, 0.03, 0.25, 0, 0.15, s * pd / 2]);
+    lineBoxes.push([0.25, 0.03, pd, s * pw / 2, 0.15, 0]);
     const penW = 12;
     const penD = 22;
     const px = s * (pw / 2 - penW / 2);
-    track.add(box(0.24, 0.03, penD, MAT.line, s * (pw / 2 - penW), 0.15, 0));
-    track.add(box(penW, 0.03, 0.24, MAT.line, px, 0.15, penD / 2));
-    track.add(box(penW, 0.03, 0.24, MAT.line, px, 0.15, -penD / 2));
+    lineBoxes.push([0.24, 0.03, penD, s * (pw / 2 - penW), 0.15, 0]);
+    lineBoxes.push([penW, 0.03, 0.24, px, 0.15, penD / 2]);
+    lineBoxes.push([penW, 0.03, 0.24, px, 0.15, -penD / 2]);
     // Goalposts
     const gx = s * (pw / 2 + 0.4);
     for (const gz of [-3.6, 3.6]) {
@@ -201,13 +206,20 @@ function runningTrack(g: THREE.Group, data: OsmData) {
     bar.position.set(gx, 2.5, 0);
     track.add(bar);
   }
-  track.add(box(0.25, 0.03, pd, MAT.line, 0, 0.15, 0));
+  lineBoxes.push([0.25, 0.03, pd, 0, 0.15, 0]);
+  const lineIm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), MAT.line, lineBoxes.length);
+  const lm = new THREE.Matrix4(), lq = new THREE.Quaternion();
+  lineBoxes.forEach(([w, h, d, x, y, z], i) => {
+    lm.compose(new THREE.Vector3(x, y, z), lq, new THREE.Vector3(w, h, d));
+    lineIm.setMatrixAt(i, lm);
+  });
+  track.add(lineIm);
   const centerCircle = new THREE.Mesh(new THREE.RingGeometry(7.2, 7.5, 42), MAT.line);
   centerCircle.rotation.x = -Math.PI / 2;
   centerCircle.position.y = 0.15;
   track.add(centerCircle);
 
-  // Covered stadium spectator grandstand along one straight + 4 floodlight masts
+  // Covered stadium spectator grandstand along one straight + 4 instanced floodlight masts
   const stand = new THREE.Group();
   stand.position.set(0, 0, -outerR - 6.5);
   for (let tier = 0; tier < 5; tier++) {
@@ -218,33 +230,34 @@ function runningTrack(g: THREE.Group, data: OsmData) {
   const canopy = box(48, 0.4, 8.2, MAT.terracotta, 0, 5.7, -2.5);
   canopy.rotation.x = -0.1; canopy.castShadow = true;
   stand.add(canopy);
+  const colIm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.22, 5.7, 8), MAT.white, 7);
   for (let i = -3; i <= 3; i++) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.7, 8), MAT.white);
-    col.position.set(i * 7.0, 2.85, -5.6);
-    col.castShadow = true;
-    stand.add(col);
+    lm.compose(new THREE.Vector3(i * 7.0, 2.85, -5.6), lq, new THREE.Vector3(1, 1, 1));
+    colIm.setMatrixAt(i + 3, lm);
   }
+  colIm.castShadow = true;
+  stand.add(colIm);
   track.add(stand);
 
-  // Corner flags on the football pitch
+  // Corner flags & floodlight masts instanced
+  const flagIm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), MAT.white, 4);
+  const mastIm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.36, 17, 8), MAT.floodSteel, 4);
+  const bankIm = new THREE.InstancedMesh(new THREE.BoxGeometry(3.6, 1.6, 0.6), MAT.floodLamp, 4);
+  let fi = 0;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), MAT.white);
-    flagPole.position.set(sx * pw / 2, 0.85, sz * pd / 2);
-    track.add(flagPole);
-  }
-
-  // 4 slender stadium floodlight masts around the track
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    lm.compose(new THREE.Vector3(sx * pw / 2, 0.85, sz * pd / 2), lq, new THREE.Vector3(1, 1, 1));
+    flagIm.setMatrixAt(fi, lm);
     const mx = sx * (straightHalf + outerR * 0.65);
     const mz = sz * (outerR + 8.5);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.36, 17, 8), MAT.floodSteel);
-    mast.position.set(mx, 8.5, mz);
-    mast.castShadow = true;
-    track.add(mast);
-    const bank = box(3.6, 1.6, 0.6, MAT.floodLamp, mx, 17.2, mz);
-    bank.rotation.y = Math.atan2(-mx, -mz);
-    track.add(bank);
+    lm.compose(new THREE.Vector3(mx, 8.5, mz), lq, new THREE.Vector3(1, 1, 1));
+    mastIm.setMatrixAt(fi, lm);
+    const bq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-mx, -mz), 0));
+    lm.compose(new THREE.Vector3(mx, 17.2, mz), bq, new THREE.Vector3(1, 1, 1));
+    bankIm.setMatrixAt(fi, lm);
+    fi++;
   }
+  mastIm.castShadow = true;
+  track.add(flagIm, mastIm, bankIm);
 
   g.add(track);
 }
@@ -261,6 +274,7 @@ function sportsCourts(g: THREE.Group, data: OsmData) {
   })[0];
 
   const courtMats = [MAT.courtBlue, MAT.courtGreen, MAT.courtRed];
+  const clm = new THREE.Matrix4(), clq = new THREE.Quaternion();
   sports.filter((s) => s !== biggest).forEach((area, idx) => {
     const f = areaFrame(area.polygon);
     if (f.w < 14 || f.d < 9) return;
@@ -270,11 +284,19 @@ function sportsCourts(g: THREE.Group, data: OsmData) {
     const cw = Math.min(34, f.w * 0.84);
     const cd = Math.min(20, f.d * 0.82);
     court.add(box(cw, 0.08, cd, courtMats[idx % 3], 0, 0.12, 0));
-    court.add(box(0.18, 0.03, cd - 0.6, MAT.line, 0, 0.175, 0));
-    for (const s of [-1, 1]) {
-      court.add(box(0.18, 0.03, cd - 0.6, MAT.line, s * (cw / 2 - 0.4), 0.175, 0));
-      court.add(box(cw - 0.6, 0.03, 0.18, MAT.line, 0, 0.175, s * (cd / 2 - 0.4)));
-    }
+    const lines = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), MAT.line, 5);
+    const bars: [number, number, number, number, number][] = [
+      [0.18, 0.03, cd - 0.6, 0, 0],
+      [0.18, 0.03, cd - 0.6, -(cw / 2 - 0.4), 0],
+      [0.18, 0.03, cd - 0.6, cw / 2 - 0.4, 0],
+      [cw - 0.6, 0.03, 0.18, 0, -(cd / 2 - 0.4)],
+      [cw - 0.6, 0.03, 0.18, 0, cd / 2 - 0.4],
+    ];
+    bars.forEach(([bw, bh, bd, bx, bz], bi) => {
+      clm.compose(new THREE.Vector3(bx, 0.175, bz), clq, new THREE.Vector3(bw, bh, bd));
+      lines.setMatrixAt(bi, clm);
+    });
+    court.add(lines);
     const circ = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.0, 28), MAT.line);
     circ.rotation.x = -Math.PI / 2;
     circ.position.y = 0.18;
@@ -298,17 +320,29 @@ function swimmingPools(g: THREE.Group, data: OsmData) {
     pool.add(box(pw + 0.8, 0.34, pd + 0.8, MAT.terracotta, 0, 0.12, 0));
     pool.add(box(pw, 0.3, pd, MAT.poolWater, 0, 0.17, 0));
     const lanes = Math.max(4, Math.min(8, Math.floor(pd / 3.0)));
+    const pm = new THREE.Matrix4(), pq = new THREE.Quaternion();
+    const laneIm = new THREE.InstancedMesh(new THREE.BoxGeometry(pw - 1.2, 0.06, 0.2), MAT.laneRed, Math.max(1, lanes - 1));
     for (let i = 1; i < lanes; i++) {
       const z = -pd / 2 + (i * pd) / lanes;
-      pool.add(box(pw - 1.2, 0.06, 0.2, MAT.laneRed, 0, 0.34, z));
+      pm.compose(new THREE.Vector3(0, 0.34, z), pq, new THREE.Vector3(1, 1, 1));
+      laneIm.setMatrixAt(i - 1, pm);
     }
+    laneIm.count = Math.max(0, lanes - 1);
+    pool.add(laneIm);
+    const blkBaseIm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.58, 0.85), MAT.white, lanes);
+    const blkTopIm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.12, 0.72), MAT.courtBlue, lanes);
     for (let i = 0; i < lanes; i++) {
       const z = -pd / 2 + ((i + 0.5) * pd) / lanes;
-      pool.add(box(0.85, 0.58, 0.85, MAT.white, -pw / 2 - 1.0, 0.38, z));
-      pool.add(box(0.55, 0.12, 0.72, MAT.courtBlue, -pw / 2 - 0.95, 0.69, z));
+      pm.compose(new THREE.Vector3(-pw / 2 - 1.0, 0.38, z), pq, new THREE.Vector3(1, 1, 1));
+      blkBaseIm.setMatrixAt(i, pm);
+      pm.compose(new THREE.Vector3(-pw / 2 - 0.95, 0.69, z), pq, new THREE.Vector3(1, 1, 1));
+      blkTopIm.setMatrixAt(i, pm);
     }
-    // White-and-maroon covered spectator/changing pavilion beside the pool
+    pool.add(blkBaseIm, blkTopIm);
+    // Procedural fallback pavilion — automatically hidden by glbLoader.ts once
+    // public/models/landmarks/pool-pavilion.glb loads (ZERO duplicate geometry!)
     const pav = new THREE.Group();
+    pav.name = 'procedural-pool-pavilion';
     pav.position.set(0, 0, -pd / 2 - 5.4);
     pav.add(box(pw * 0.82, 4.1, 6.2, MAT.white, 0, 2.05, 0));
     const maroonMat = new THREE.MeshStandardMaterial({ color: '#153e8a', roughness: 0.58 });
@@ -322,7 +356,6 @@ function swimmingPools(g: THREE.Group, data: OsmData) {
       post.castShadow = true;
       pav.add(post);
     }
-    // Entrance steps facing the pool deck
     pav.add(box(pw * 0.6, 0.25, 1.4, MAT.cream, 0, 0.18, 3.85));
     pool.add(pav);
     g.add(pool);
@@ -359,20 +392,25 @@ function parkingMarkings(g: THREE.Group, data: OsmData) {
 function wayfindingSigns(g: THREE.Group, data: OsmData) {
   const wanted = data.places.filter((p) =>
     ['academic', 'library', 'hostel', 'hall', 'sports'].includes(p.category)).slice(0, 22);
+  const postMats: THREE.Matrix4[] = [];
+  const pm = new THREE.Matrix4(), pq = new THREE.Quaternion();
   for (const place of wanted) {
     const near = nearestRoadPoint({ x: place.x, z: place.z }, data.roads, false);
     if (!near || near.dist > 85) continue;
-    const sign = new THREE.Group();
-    sign.position.set(near.point.x + 2.2, 0, near.point.z + 2.2);
-    sign.rotation.y = Math.atan2(place.x - near.point.x, place.z - near.point.z);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.5, 8), MAT.signPost);
-    post.position.y = 1.25;
-    post.castShadow = true;
-    sign.add(post);
+    const sx = near.point.x + 2.2, sz = near.point.z + 2.2;
+    const ry = Math.atan2(place.x - near.point.x, place.z - near.point.z);
+    pm.compose(new THREE.Vector3(sx, 1.25, sz), pq, new THREE.Vector3(1, 1, 1));
+    postMats.push(pm.clone());
     const board = textPlane(place.name.toUpperCase().slice(0, 32), 4.4);
-    board.position.y = 2.4;
-    sign.add(board);
-    g.add(sign);
+    board.position.set(sx, 2.4, sz);
+    board.rotation.y = ry;
+    g.add(board);
+  }
+  if (postMats.length) {
+    const postIm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.09, 2.5, 8), MAT.signPost, postMats.length);
+    postMats.forEach((mm, i) => postIm.setMatrixAt(i, mm));
+    postIm.castShadow = true;
+    g.add(postIm);
   }
 }
 

@@ -11,7 +11,9 @@ export interface GlbManifestEntry {
   name: string;
   file: string;
   enabled: boolean;
+  replacesName?: string;
   centerLocal: { x: number; z: number };
+  rotationY?: number;
   heightM: number;
   status: string;
   license: string;
@@ -40,18 +42,26 @@ export async function loadEnabledGlbModels(
       try {
         const gltf = await loader.loadAsync(entry.file);
         gltf.scene.position.set(entry.centerLocal.x, 0, entry.centerLocal.z);
+        if (entry.rotationY) gltf.scene.rotation.y = entry.rotationY;
+        gltf.scene.name = `glb-${entry.id}`;
         gltf.scene.userData.buildingId = entry.id;
         gltf.scene.traverse((child) => {
           const mesh = child as THREE.Mesh;
           if (mesh.isMesh) {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
+            mesh.userData.buildingId = entry.id;
           }
         });
         parent.add(gltf.scene);
+        // Hide matching procedural fallback cleanly so ZERO duplicate geometry exists!
+        if (entry.replacesName) {
+          const old = parent.getObjectByName(entry.replacesName);
+          if (old) old.visible = false;
+        }
         loadedIds.push(entry.id);
       } catch {
-        // Keep procedural fallback if an optional GLB fails to load.
+        // Keep procedural fallback visible if an optional GLB fails to load.
       }
     }
     return loadedIds;
