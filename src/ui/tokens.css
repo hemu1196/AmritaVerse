@@ -1,0 +1,29 @@
+/* AmritaVerse AI v6.0 — Royal-Blue Design Tokens */
+:root {
+  --av-midnight: #071426;
+  --av-navy: #10243e;
+  --av-royal: #2563eb;
+  --av-royal-deep: #1d4ed8;
+  --av-sky: #60a5fa;
+  --av-surface: #f8fafc;
+  --av-gold: #d4af37;
+  --av-gold-soft: rgba(212, 175, 55, 0.45);
+  --av-ink: #0f1f38;
+  --av-ink-muted: #475569;
+  --av-border: rgba(16, 36, 62, 0.14);
+  --av-card: rgba(248, 250, 252, 0.96);
+  --av-radius-sm: 10px;
+  --av-radius-md: 16px;
+  --av-radius-lg: 22px;
+  --av-radius-pill: 999px;
+  --av-shadow-md: 0 12px 32px rgba(7, 20, 38, 0.22);
+  --av-shadow-lg: 0 18px 44px rgba(7, 20, 38, 0.34);
+  --av-z-map: 1;
+  --av-z-controls: 22;
+  --av-z-sheet: 26;
+  --av-z-header: 30;
+  --av-z-nav: 34;
+  --av-z-modal: 48;
+  --av-z-loading: 90;
+  --av-touch-min: 44px;
+}

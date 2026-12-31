@@ -13,6 +13,7 @@ import {
 } from '../gis/osm';
 import type { LocalPoint } from '../gis/projection';
 import { isAcademicBlockOne } from '../data/confidence';
+import { compactLabel } from './labels';
 import { computeCourtyardHole } from './polyGeom';
 import { makeTerrainTexture, smoothRoadPoints } from './structure';
 
@@ -194,34 +195,34 @@ class GeometryBatch {
 }
 
 function labelSprite(text: string, priority: number): THREE.Sprite {
+  const short = compactLabel(text);
   const c = document.createElement('canvas');
-  c.width = 768;
-  c.height = 104;
+  c.width = 512;
+  c.height = 96;
   const g = c.getContext('2d')!;
-  let fontSize = 38;
-  g.font = `600 ${fontSize}px system-ui, sans-serif`;
-  while (fontSize > 22 && g.measureText(text).width > 690) {
-    fontSize -= 2;
-    g.font = `600 ${fontSize}px system-ui, sans-serif`;
-  }
-  const w = Math.min(744, g.measureText(text).width + 48);
-  const x = (768 - w) / 2;
-  g.fillStyle = priority >= 3 ? 'rgba(110,18,42,0.92)' : 'rgba(64,22,34,0.84)';
+  const fontSize = priority >= 3 ? 40 : 34;
+  g.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  const w = Math.min(480, Math.max(128, g.measureText(short).width + 52));
+  const x = (512 - w) / 2;
+  // Crisp v6.0 royal-blue / midnight-navy pill with subtle gold hairline
+  g.fillStyle = priority >= 3 ? 'rgba(16, 48, 108, 0.94)' : 'rgba(7, 20, 38, 0.88)';
   g.beginPath();
-  g.roundRect(x, 16, w, 66, 33);
+  g.roundRect(x, 14, w, 68, 34);
   g.fill();
-  g.strokeStyle = 'rgba(212,175,55,0.9)'; g.lineWidth = 3; g.stroke();
-  g.fillStyle = '#ffffff';
+  g.strokeStyle = priority >= 3 ? 'rgba(96, 165, 250, 0.95)' : 'rgba(212, 175, 55, 0.78)';
+  g.lineWidth = 4;
+  g.stroke();
+  g.fillStyle = '#f8fafc';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 384, 50);
+  g.fillText(short, 256, 49);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }),
   );
-  const scale = priority >= 3 ? 62 : 44;
-  sprite.scale.set(scale, scale * (104 / 768), 1);
+  const scale = priority >= 3 ? 52 : 40;
+  sprite.scale.set(scale, scale * (96 / 512), 1);
   sprite.renderOrder = 10;
   return sprite;
 }

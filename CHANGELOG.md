@@ -2,6 +2,18 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [6.0.0] — 2026-12-31 (Immersive Campus Experience — Mobile-First Shell, Design Tokens & Compact Labels)
+- **Design System & Modular UI Components (`src/ui/tokens.css`, `src/components/`):**
+  - Added official royal-blue design tokens (`#071426` midnight navy, `#10243E` deep navy, `#2563EB` royal blue, `#60A5FA` accent blue, `#F8FAFC` light surface, `#D4AF37` gold).
+  - Extracted reusable components: `MobileBottomNav`, `LoadingOverlay`, `MapControlCluster`, and `sheetSnap` state helpers (+ unit tests).
+- **Mobile & Tablet Overhaul (`<= 1120px`, `<= 480px` height):**
+  - Compact single-row responsive header (`AmritaVerse AI` · `3D/2D` · `☰`), separate floating `Aerial · Walk · Drive` pill strip, lighting selector inside `☰`, frosted bottom tab navigation (`Explore · Routes · Tours · AI`), and a **3-state draggable/tappable bottom sheet** (`collapsed 15.5dvh` → `mid 42dvh` → `expanded 74dvh`).
+  - Passed **10/10 Playwright responsive matrix** (`320×568`, `375×667`, `390×844`, `430×932`, `844×390`, `768×1024`, `1024×768`, `1280×800`, `1440×900`, `1920×1080`) with **`0` horizontal overflow, `0` clipped buttons, and `0` console/page errors**.
+- **Compact Royal-Blue 3D Map Labels (`src/scene/labels.ts`, `src/scene/osmWorld.ts`):** Replaced long raw OSM marquee banners with crisp royal-blue/midnight-navy pills (`AB-1`, `AB-2`, `AB-3`, `Library`, `Canteen`, `Playground`, `Pool`, `Maitheyi`, etc.; full verified names shown on selection).
+- **Branded Loading Overlay (`src/components/LoadingOverlay.tsx`):** Shows real OpenStreetMap loading progress (`%`) over a royal-blue frosted screen.
+- **Carried Forward All v5.3–v5.4 3D World Upgrades:** Live UV-textured `pitched-roofs.glb` (15 real 3D sloped/hipped roofs), live zero-duplicate `pool-pavilion.glb`, hollow open-air courtyard hostels, 4-lobe botanical deep-green rain trees, 18-seg smooth road bends, seamless non-periodic terrain, and craggy Western Ghats.
+- **Docs & Cache:** Created [docs/v6-ui-world-audit.md](docs/v6-ui-world-audit.md), bumped `package.json` → `6.0.0` and `public/sw.js` → `amritaverse-v6.0`.
+
 ## [5.4.0] — 2026-12-31 (Live GLB Integration, Pitched Terracotta Roofs, Botanical Foliage & 303 Draw Calls)
 - **Live UV-textured 3D pitched campus roofs (`public/models/campus/pitched-roofs.glb`, `pipeline/build_pitched_roofs_glb.py`):**
   - Generated **15 real 3D sloped/hipped roofs** with **embedded 256×256 Mangalore clay-tile and standing-seam metal PNG textures** directly inside one `23.9 KB` glTF 2.0 binary (`+3` draw calls total!), guaranteed CCW upward winding (eliminating self-shadowed dark slopes), and warm terracotta ridge caps. Covers **Maitheyi, Agasthya, Gargi, Yagnavalkya, Gauthama, Nachiketas, Central Kitchen, Mess, IT Canteen, Workshops & Gyms**.
