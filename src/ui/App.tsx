@@ -1,5 +1,7 @@
 import { campusColor, parseAccent, type AccentTheme } from '../data/visualPalette';
 import { clearExplored, exploredPercent, loadExplored, markExplored } from '../data/progress';
+import { CampusAmbience } from '../audio/ambience';
+import type { SimulationPreset } from '../scene/authorizedCoord';
 import { supportsImmersive, type ImmersiveMode } from '../scene/xrCapabilities';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PLACES, getPlace, searchPlaces, type PlaceCategory } from '../data/places';
@@ -123,6 +125,12 @@ export default function App() {
   const [accent, setAccent] = useState<AccentTheme>(() => parseAccent(localStorage.getItem('av-accent')));
   const [explored, setExplored] = useState<string[]>(() => loadExplored());
   const [vrLabel, setVrLabel] = useState('Saraswati Plaza (AB-1)');
+  const [ecoLayer, setEcoLayer] = useState(false);
+  const [electricOnly, setElectricOnly] = useState(false);
+  const [trainSimOn, setTrainSimOn] = useState(true);
+  const [windOn, setWindOn] = useState(true);
+  const [simPreset, setSimPreset] = useState<SimulationPreset>('morning');
+  const ambienceRef = useRef<CampusAmbience | null>(null);
   const [darkUi, setDarkUi] = useState(() => localStorage.getItem('av-dark-ui') === '1');
   const [favourites, setFavourites] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('av-favourites') ?? '[]') as string[]; } catch { return []; }
@@ -766,6 +774,39 @@ export default function App() {
       `${osm.places.filter((p) => p.category === 'hostel').length} hostels`
     : '';
 
+  useEffect(() => {
+    sceneRef.current?.setLivingConfig({
+      enabled: layers.life,
+      pedDensity: npcDensity,
+      vehDensity: npcDensity,
+      electricOnly,
+      preset: simPreset,
+      nightLights: lighting === 'night' || lighting === 'sunset',
+      windEnabled: windOn,
+    });
+    sceneRef.current?.setEcoVisible(ecoLayer);
+    sceneRef.current?.setTrainEnabled(trainSimOn && layers.railway);
+    sceneRef.current?.setWindEnabled(windOn);
+  }, [layers.life, layers.railway, npcDensity, electricOnly, simPreset, lighting, windOn, ecoLayer, trainSimOn]);
+
+  useEffect(() => {
+    if (!soundOn) {
+      ambienceRef.current?.update({ enabled: false });
+      return;
+    }
+    ambienceRef.current ??= new CampusAmbience();
+    ambienceRef.current.update({
+      enabled: true,
+      masterVolume: soundVolume,
+      rain: lighting === 'rain' ? 0.85 : 0,
+      birds: lighting === 'night' ? 0.08 : 0.55,
+      wind: windOn ? 0.55 : 0.1,
+      train: trainSimOn ? 0.38 : 0,
+    }, { train: sceneRef.current?.getTrainDistanceToPlayer() ?? 200 });
+  }, [soundOn, soundVolume, lighting, windOn, trainSimOn]);
+
+  useEffect(() => () => { ambienceRef.current?.dispose(); }, []);
+
   return (
     <div data-accent={accent} className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}`}>
       {webglOk && !sceneError && (
@@ -970,7 +1011,7 @@ export default function App() {
                 : osm.sourceKind === 'snapshot'
                   ? `bundled snapshot (${new Date(osm.fetchedAt).toLocaleDateString()}, offline fallback)`
                   : `live via Overpass (${new Date(osm.fetchedAt).toLocaleDateString()})`
-            } · real footprints & roads · heights, walls and terrain illustrative · not an official university map`
+            } · Architecture © IDEA-Amrita/Amrita-3D-Map (authorized) · Overture · Open-Meteo · simulated life/train · not an official university map`
           : 'Schematic layout with public landmark names — not surveyed, and not for real navigation.'}
       </p>
 
@@ -1088,6 +1129,34 @@ export default function App() {
               </div>
             </>
           )}
+          <fieldset>
+            <legend>Living Campus &amp; Eco (simulated)</legend>
+            <label>
+              Daily activity preset
+              <select value={simPreset} onChange={(e) => setSimPreset(e.target.value as SimulationPreset)}>
+                <option value="morning">Morning rush (simulated)</option>
+                <option value="afternoon">Afternoon classes (simulated)</option>
+                <option value="evening">Evening stroll (simulated)</option>
+                <option value="night">Quiet night (simulated)</option>
+              </select>
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={ecoLayer} onChange={(e) => setEcoLayer(e.target.checked)} />
+              Eco Campus layer (solar &amp; EV concepts)
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={electricOnly} onChange={(e) => setElectricOnly(e.target.checked)} />
+              Highlight electric shuttles (eco-teal)
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={trainSimOn} onChange={(e) => setTrainSimOn(e.target.checked)} />
+              Outside passenger train (simulation)
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={windOn} onChange={(e) => setWindOn(e.target.checked)} />
+              Wind animation (palms &amp; ambience)
+            </label>
+          </fieldset>
           <fieldset>
             <legend>Interface</legend>
             <label className="check-row">
