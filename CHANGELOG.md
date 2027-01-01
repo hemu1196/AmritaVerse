@@ -4,6 +4,14 @@
 - Integrated PR #13 UI clearance fixes and XR capability tests; updated the development test runner to resolve all three npm audit findings.
 - See [visual and provenance notes](docs/v10.1-colour-and-architecture.md).
 
+## [11.0.0] — 2027-01-02 (Immersive Campus Experience)
+- **AB-1 6-Wing Terracotta Roofs (`pipeline/build_v11_campus.py` → `ab1-wing-roofs.glb`, `58.2 KB`, `594` tris):** Overhanging Mangalore terracotta clay-tile pitched roofs across AB-1's radiating star wings, white fascia eaves, ridge caps, brass finials, and rooftop solar strips seated cleanly atop `ab1-complete.glb` (`Y = 16.42 m`) while clearing the flagship Saraswati portico.
+- **Vasishta Bhavanam Roof Upgrade (`vasishta-roof.glb`):** Snug overhanging terracotta hipped roof + raised ridge clerestory monitor replacing the flat grey slab on `way/380829425`.
+- **Interactive WebXR AR/VR Controls (`src/scene/immersive.ts`, `CampusScene.ts`):** AR tabletop rotate (`±15°`), scale (`0.5×–2.0×`), and reset controls; VR comfortable stationary landmark cycling (`5` public plazas); 4 new unit tests (`immersive.test.ts`).
+- **Campus Exploration Progress (`src/data/progress.ts`):** Local-only visited landmark tracker (`X/44 · Y%` badge in Explorer header + Reset in Settings); 2 new unit tests (`progress.test.ts`).
+- **Full Theme Consistency (`src/ui/styles.css`):** Bound `.notice` toast and `.campus-widget-pill` to `--explore-*` tokens across Midnight Blue, Jade Explorer, and Violet Horizon.
+- **Docs & Cache:** Added [docs/v11-visual-gap-analysis.md](docs/v11-visual-gap-analysis.md) (weighted scorecard) and [docs/v11-architecture-and-performance.md](docs/v11-architecture-and-performance.md); bumped `package.json` → `11.0.0`, `manifest.json` → `11.0.0`, `public/sw.js` → `amritaverse-v11.0.0`.
+
 ## [9.2.0] — 2027-01-01 (Campus Reality — Complete Signature Landmarks)
 
 ## 10.0.0-beta.1 — Immersive Campus preview

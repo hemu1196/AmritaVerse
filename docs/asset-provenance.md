@@ -42,6 +42,11 @@ Kept in `public/models/academic/` as offline-staged architectural references / B
 
 Mapped outline: OSM way 128964693 (ODbL); wall form illustrative. Terrain, residence facade embellishments, planting and AR miniature are original procedural geometry; no new third-party models or benchmark assets. Terrain is not DEM-derived.
 
-## v10.1
+## v11.0 Additions (2027-01-02)
+- `public/models/academic/ab1-wing-roofs.glb`: Original AmritaVerse asset (MIT) built by `pipeline/build_v11_campus.py` from `way/380925364` (© OSM contributors, ODbL). Zero reference assets reused.
+- `public/models/landmarks/vasishta-roof.glb`: Original AmritaVerse asset (MIT) built by `pipeline/build_v11_campus.py` from `way/380829425` (© OSM contributors, ODbL). Zero reference assets reused.
+- Local read-only inspection of `/Users/hemachandra/Downloads/Amrita-3D-Map-main` confirmed no license file and an explicit maintainer permission request; zero code, `.glb`, JSON, image, or texture content was copied.
+
+
 
 Independent residence facade geometry, category colours, dashboard accents and terrain palette are original AmritaVerse code. Based on existing OSM footprint data (ODbL); facade variations are illustrative. No files from the uploaded reference archive were integrated.
