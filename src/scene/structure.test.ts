@@ -49,6 +49,21 @@ describe('road smoothing', () => {
   });
 });
 
+describe('road fidelity', () => {
+  it('limits visual spline drift from mapped segments to half a metre', () => {
+    const points = [{ x: 0, z: 0 }, { x: 150, z: 0 }, { x: 155, z: 3 }, { x: 160, z: 7 }];
+    const out = smoothRoadPoints(points);
+    for (const p of out) {
+      const distance = Math.min(...points.slice(1).map((b, i) => {
+        const a = points[i], dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz)));
+        return Math.hypot(p.x-a.x-dx*t,p.z-a.z-dz*t);
+      }));
+      expect(distance).toBeLessThanOrEqual(0.50001);
+    }
+  });
+});
+
 describe('vegetation clearance', () => {
   const data = {
     buildings: [{

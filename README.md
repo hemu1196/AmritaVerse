@@ -1,3 +1,5 @@
+> **v9.1 review:** Original full-exterior Blender assets for AB-1, AB-2 and AB-3, with estimated elevations and mapped footprints. See [architectural realism review](docs/v9.1-architecture-review.md).
+
 # AmritaVerse
 
 **Explore Your Campus Beyond Reality.**

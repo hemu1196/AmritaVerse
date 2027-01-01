@@ -641,7 +641,9 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
 
     // 1. TRUE 25-vertex OSM multi-wing polygon base (eliminates boxy red pyramid covering wings!)
     const polyGroup = new THREE.Group();
+    polyGroup.name = "procedural-ab1-wings";
     polyGroup.userData.buildingId = ab1.id;
+    polyGroup.userData.footprint = ab1.polygon;
     const shape = new THREE.Shape(ab1.polygon.map((p) => new THREE.Vector2(p.x, -p.z)));
     const wingGeo = new THREE.ExtrudeGeometry(shape, { depth: wingH, bevelEnabled: false });
     wingGeo.rotateX(-Math.PI / 2);

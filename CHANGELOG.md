@@ -1,3 +1,9 @@
+# v9.1.0 — architectural realism (review)
+
+- Original Blender full exterior assets for AB-1, AB-2 and AB-3 on bundled OSM footprints.
+- Geometry-aware fallback replacements, visible-object selection and bounded road spline drift.
+- See [review notes](docs/v9.1-architecture-review.md) for accuracy and verification limits.
+
 # Changelog
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
