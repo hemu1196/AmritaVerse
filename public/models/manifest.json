@@ -1,6 +1,42 @@
 {
-  "version": "9.2.0",
+  "version": "11.0.0",
   "models": [
+    {
+      "id": "landmark/vasishta-roof",
+      "name": "Vasishta Bhavanam \u2014 Terracotta Hipped Roof & Clerestory Monitor",
+      "file": "models/landmarks/vasishta-roof.glb",
+      "enabled": true,
+      "buildingId": "way/380829425",
+      "centerLocal": {
+        "x": -400.3,
+        "z": 213.73
+      },
+      "rotationY": 0.0,
+      "heightM": 22.5,
+      "bytes": 9804,
+      "vertices": 108,
+      "triangles": 36,
+      "status": "live-integrated (snug terracotta hipped roof + raised ridge monitor atop Vasishta Bhavanam OSM way/380829425)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
+    {
+      "id": "academic/ab1-wing-roofs",
+      "name": "Academic Block I \u2014 6-Wing Terracotta Pitched Roofs & Ridge Caps",
+      "file": "models/academic/ab1-wing-roofs.glb",
+      "enabled": true,
+      "buildingId": "way/380925364",
+      "centerLocal": {
+        "x": 338.1084614663903,
+        "z": 344.5731655722291
+      },
+      "rotationY": 0.0,
+      "heightM": 21.8,
+      "bytes": 58232,
+      "vertices": 1782,
+      "triangles": 594,
+      "status": "live-integrated (original overhanging terracotta pitched roofs seated cleanly atop ab1-complete.glb)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
     {
       "id": "landmark/main-canteen-complete",
       "name": "Main Canteen \u2014 Shaded Dining Hall & Mangalore Hipped Roof",

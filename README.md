@@ -1,4 +1,4 @@
-> **v9.1 review:** Original full-exterior Blender assets for AB-1, AB-2 and AB-3, with estimated elevations and mapped footprints. See [architectural realism review](docs/v9.1-architecture-review.md).
+> **v11.0 — Immersive Campus:** Overhanging Mangalore terracotta roofs across all 6 radiating wings of AB-1 (`ab1-wing-roofs.glb`), snug Vasishta Bhavanam terracotta hipped roof (`vasishta-roof.glb`), interactive WebXR AR/VR controls, local exploration progress tracker, full 3-theme parity (**Midnight Blue / Jade Explorer / Violet Horizon**), **161/161 tests**, **0 vulnerabilities**. See [visual gap analysis](docs/v11-visual-gap-analysis.md) and [architecture & performance report](docs/v11-architecture-and-performance.md).
 
 # AmritaVerse
 
@@ -8,7 +8,13 @@ An immersive 3D campus exploration and intelligent navigation experience for Amr
 
 **Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse
 
-## Latest: v4.0 – v6.1 (2026-12-31)
+## Latest: v11.0.0 (2027-01-02)
+- **Architectural Upgrades:** `ab1-wing-roofs.glb` (`58.2 KB`, 6-wing terracotta pitched roofs + eaves + ridge caps + solar strips atop AB-1) & `vasishta-roof.glb` (`9.8 KB`, snug terracotta hipped roof + ridge clerestory monitor atop Vasishta Bhavanam), bringing live GLBs to **`14`** (`7.37 MB` / `96,682` tris, all 23 GLBs validated).
+- **WebXR & Exploration Progress:** Interactive AR tabletop rotate (`±15°`), scale (`0.5×–2.0×`), and reset controls; stationary VR landmark cycling (`5` public plazas); local-only visited landmarks tracker (`X/44 · Y%` badge + Reset in Settings).
+- **Theme Parity:** Unified **Midnight Blue**, **Jade Explorer**, and **Violet Horizon** across desktop/mobile navigation, floating `.notice` toast, `.campus-widget-pill`, and WebXR dialog.
+- **Verification:** `typecheck` (0 errors), **28/28 test files (161/161 tests)**, `npm audit` (0 vulnerabilities), 10/10 Playwright viewports PASS.
+
+## Previous: v4.0 – v6.1 (2026-12-31)
 - **v6.1 Architectural Realism & Experience Polish:** Crisp zero-dependency SVG icon system (`src/components/Icons.tsx`), original campus backdrop & 4-stage real progress in `LoadingOverlay` (`public/images/loading-campus.webp`), `document.hidden` render pause (battery savings), `Escape` key menu/drawer dismissal, repeatable Playwright E2E suite (`scripts/verify-e2e.py` — 10 viewports + real pointer drag + core flows), and [docs/v6.1-comparison-report.md](docs/v6.1-comparison-report.md).
 - **v6.0 Immersive Campus Experience:** Royal-blue design tokens (`src/ui/tokens.css`), reusable components (`MobileBottomNav`, `LoadingOverlay`, `MapControlCluster`, `sheetSnap`), **3-state draggable mobile bottom sheet** (`15% / 42% / 74%`), compact single-row mobile/tablet header + floating mode strip + mobile lighting menu, compact royal-blue 3D map pills (`AB-1`, `Library`, `Maitheyi`, etc.), real-progress loading overlay, **10/10 responsive viewport matrix PASS** (`320×568` → `1920×1080`, `0` overflow, `0` clipped buttons), **`99/99` tests passing**, **`0` errors**. See [docs/v6-ui-world-audit.md](docs/v6-ui-world-audit.md).
 - **v5.4 Live GLB Integration & Organic Foliage:** Live-integrated `public/models/campus/pitched-roofs.glb` (15 UV-textured 3D sloped/hipped roofs w/ embedded PNG textures) & `public/models/landmarks/pool-pavilion.glb` (`44 KB`, zero duplicate geometry) alongside 5 offline-staged academic GLBs ([docs/glb-asset-registry.md](docs/glb-asset-registry.md), [docs/blender-setup.md](docs/blender-setup.md)); 4-lobe botanical rain-tree crowns; smooth 18-seg road bends; non-periodic terrain; craggy Western Ghats; **`303–309` desktop / `236–242` mobile draw calls** (SwiftShader).

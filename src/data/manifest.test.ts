@@ -3,7 +3,7 @@ import manifest from '../../public/models/manifest.json';
 
 describe('public/models/manifest.json provenance & schema', () => {
   it('declares unique asset IDs and valid provenance metadata', () => {
-    expect(manifest.version).toBe('9.2.0');
+    expect(manifest.version).toBe('11.0.0');
     const ids = manifest.models.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const m of manifest.models) {

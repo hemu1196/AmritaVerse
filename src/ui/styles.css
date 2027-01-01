@@ -1122,7 +1122,7 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
 .app[data-accent="jade"] { --explore-accent:#96e9ce; --explore-primary:#08766a; --explore-surface:#173b38; --explore-panel:#102a29; --explore-border:#447e72; }
 .app[data-accent="violet"] { --explore-accent:#d7b8ff; --explore-primary:#6844b2; --explore-surface:#302944; --explore-panel:#201b34; --explore-border:#756193; }
 .app[data-accent] .topbar { background:linear-gradient(145deg,var(--explore-panel),var(--explore-surface));border-color:var(--explore-border); }
-.app[data-accent] :is(.panel,.settings,.assistant,.help,.welcome,.more-menu,.campus-widget,.xr-panel,.mobile-mode-strip,.mobile-bottom-nav) { background:color-mix(in srgb,var(--explore-panel) 94%,transparent);border-color:var(--explore-border); }
+.app[data-accent] :is(.panel,.settings,.assistant,.help,.welcome,.more-menu,.campus-widget,.campus-widget-pill,.notice,.xr-panel,.mobile-mode-strip,.mobile-bottom-nav) { background:color-mix(in srgb,var(--explore-panel) 94%,transparent);border-color:var(--explore-border); }
 .app[data-accent] :is(.brand .tagline,.panel h2,.settings h2,.help h2,.welcome h2,.tour-head strong,.saved-places h3,.bldg-thumb,.bldg-id,.map-controls .compass span) {color:var(--explore-accent);}
 .app[data-accent] :is(.bldg-card,.panel input[type='search'],.route-box select,.assistant-form input,.settings select,.chip,.weather-chip,.map-controls button,.map-controls .inclination) {background:var(--explore-surface);border-color:var(--explore-border);}
 .app[data-accent] :is(.topbar-actions .segmented button.active,.topbar-actions button.primary,.panel .segmented button.active,.panel button.primary,.chip.active,.map-controls button.active,.mobile-mode-strip button.active,.chat.user) {background:var(--explore-primary);color:#fff;border-color:var(--explore-accent);}
@@ -1131,3 +1131,7 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
 .app[data-accent] :is(button,select,input,textarea):focus-visible {outline:2px solid var(--explore-accent);outline-offset:2px;}
 .category-dot {display:inline-block;width:.55em;height:.55em;flex:none;border-radius:50%;margin-right:.4em;vertical-align:.08em;}
 .bldg-cat {display:inline-flex;align-items:center;white-space:nowrap;}
+.progress-pill {display:inline-block;margin-left:.45rem;padding:.1rem .45rem;border-radius:999px;font-size:.66rem;font-weight:700;letter-spacing:.02em;vertical-align:middle;background:var(--explore-surface);color:var(--explore-accent);border:1px solid var(--explore-border);}
+.xr-controls {display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;}
+.xr-controls button {flex:1 1 auto;min-height:40px;font-size:.8rem;}
+.xr-label {width:100%;font-size:.8rem;color:var(--explore-accent);text-align:center;}

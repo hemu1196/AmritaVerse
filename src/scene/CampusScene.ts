@@ -1,5 +1,5 @@
 import { campusOverview } from './overview';
-import { createTabletop } from './immersive';
+import { createTabletop, clampTabletopScale, stepLandmarkIndex, VR_LANDMARKS, wrapYawDeg } from './immersive';
 import type { ImmersiveMode } from './xrCapabilities';
 import * as THREE from 'three';
 import { PLACES, type Place } from '../data/places';
@@ -137,6 +137,13 @@ export class CampusScene {
   private raf = 0;
   private xrSession: XRSession | null = null;
   private xrStarting = false;
+  private xrTabletop: THREE.Group | null = null;
+  private xrTabletopBaseScale = 1;
+  private xrTabletopScaleFactor = 1;
+  private xrTabletopYawDeg = 0;
+  private xrResetPlacement: (() => void) | null = null;
+  private xrRig: THREE.Group | null = null;
+  private xrLandmarkIdx = 0;
   private disposed = false;
 
   mode: CameraMode = 'aerial';
@@ -1370,8 +1377,23 @@ export class CampusScene {
     const rig = new THREE.Group();
     const arScene = new THREE.Scene();
     const tabletop = mode==='immersive-ar' ? createTabletop(this.osm) : null;
+    this.xrTabletop = tabletop;
+    this.xrTabletopBaseScale = tabletop ? tabletop.scale.x : 1;
+    this.xrTabletopScaleFactor = 1;
+    this.xrTabletopYawDeg = 0;
+    this.xrRig = mode === 'immersive-vr' ? rig : null;
+    this.xrLandmarkIdx = 0;
     let hitSource: XRHitTestSource | undefined;
     let hasHit = false, placed = false, ended = false;
+    this.xrResetPlacement = () => {
+      if (!tabletop) return;
+      placed = false;
+      tabletop.visible = false;
+      this.xrTabletopScaleFactor = 1;
+      this.xrTabletopYawDeg = 0;
+      tabletop.rotation.y = 0;
+      tabletop.scale.setScalar(this.xrTabletopBaseScale);
+    };
     const reticle = new THREE.Mesh(new THREE.RingGeometry(.055,.074,32).rotateX(-Math.PI/2),
       new THREE.MeshBasicMaterial({color:0x38bdf8,side:THREE.DoubleSide}));
     reticle.visible=false;
@@ -1391,6 +1413,7 @@ export class CampusScene {
     const cleanup = () => {
       if(ended) return; ended=true;
       this.renderer.setAnimationLoop(null); this.renderer.xr.enabled=false; this.xrSession=null;
+      this.xrTabletop=null; this.xrRig=null; this.xrResetPlacement=null;
       session.removeEventListener('select',select);
       hitSource?.cancel(); rig.removeFromParent();
       arScene.traverse(o=>{ if(o instanceof THREE.Mesh || o instanceof THREE.Line) {
@@ -1425,6 +1448,25 @@ export class CampusScene {
         }
       });
     } catch(error) { try { await session.end(); } finally { cleanup(); } throw error; }
+  }
+
+  setImmersiveTransform(deltaYawDeg: number, scaleDelta: number): { yawDeg: number; scale: number } | null {
+    if (!this.xrTabletop) return null;
+    this.xrTabletopYawDeg = wrapYawDeg(this.xrTabletopYawDeg + deltaYawDeg);
+    this.xrTabletopScaleFactor = clampTabletopScale(this.xrTabletopScaleFactor + scaleDelta);
+    this.xrTabletop.rotation.y = (this.xrTabletopYawDeg * Math.PI) / 180;
+    this.xrTabletop.scale.setScalar(this.xrTabletopBaseScale * this.xrTabletopScaleFactor);
+    return { yawDeg: this.xrTabletopYawDeg, scale: this.xrTabletopScaleFactor };
+  }
+
+  resetImmersivePlacement(): void { this.xrResetPlacement?.(); }
+
+  stepVrLandmark(delta: number): string | null {
+    if (!this.xrRig) return null;
+    this.xrLandmarkIdx = stepLandmarkIndex(this.xrLandmarkIdx, delta);
+    const lm = VR_LANDMARKS[this.xrLandmarkIdx];
+    this.xrRig.position.set(lm.x, 0, lm.z);
+    return lm.label;
   }
 
   async exitImmersive(): Promise<void> { await this.xrSession?.end(); }
