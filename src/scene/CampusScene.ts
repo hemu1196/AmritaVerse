@@ -1,3 +1,4 @@
+import { campusOverview } from './overview';
 import { createTabletop } from './immersive';
 import type { ImmersiveMode } from './xrCapabilities';
 import * as THREE from 'three';
@@ -402,17 +403,19 @@ export class CampusScene {
   }
   get inclination() { return this.polar; }
   zoomBy(factor: number) {
-    this.radius = THREE.MathUtils.clamp(this.radius * factor, 32, 1650);
+    this.radius = THREE.MathUtils.clamp(this.radius * factor, 32, 3000);
   }
   resetCamera() {
     if (this.mode !== 'aerial') this.setMode('aerial');
+    const view= this.osm ? campusOverview(this.osm.campusBoundary?.polygon ??
+      this.osm.buildings.flatMap(b=>b.polygon),this.camera.aspect,.56,.78) : {x:0,z:0,radius:340,azimuth:.55,polar:.84};
     this.tween = {
       t: 0, dur: 1.1,
-      fromT: this.orbitTarget.clone(), toT: new THREE.Vector3(0, 0, 0),
-      fromR: this.radius, toR: this.osm ? 860 : 340,
-      fromAz: this.azimuth, toAz: 0.55,
+      fromT: this.orbitTarget.clone(), toT: new THREE.Vector3(view.x, 0, view.z),
+      fromR: this.radius, toR: view.radius,
+      fromAz: this.azimuth, toAz: view.azimuth,
     };
-    this.polar = 0.84;
+    this.polar = view.polar;
   }
 
   /** Render one frame and return a PNG data URL (photo mode). */
@@ -1092,10 +1095,12 @@ export class CampusScene {
     this.player.set(this.spawn[0], EYE_HEIGHT, this.spawn[1]);
     this.placeCarOnRoad(this.spawn[0], this.spawn[1]);
     // Panoramic architectural-miniature framing showing core campus + distant Western Ghats
-    this.orbitTarget.set(25, 0, -10);
-    this.radius = 840;
-    this.polar = 0.88;
-    this.azimuth = 0.56;
+    const view = campusOverview(data.campusBoundary?.polygon ?? data.buildings.flatMap(b=>b.polygon),this.camera.aspect,.56,.78);
+    this.orbitTarget.set(view.x, 0, view.z);
+    // Start at a readable architectural scale; Home fits the entire campus.
+    this.radius = Math.min(view.radius, this.isSmall ? 1100 : 1380);
+    this.polar = view.polar;
+    this.azimuth = view.azimuth;
     this.tween = null;
     (this.scene.fog as THREE.Fog).near = 2350;
     (this.scene.fog as THREE.Fog).far = 7600;
@@ -1470,7 +1475,7 @@ export class CampusScene {
         const [p1, p2] = [...pointers.values()];
         const pinch = Math.hypot(p1.x - p2.x, p1.y - p2.y);
         if (lastPinch > 0 && this.mode === 'aerial') {
-          this.radius = THREE.MathUtils.clamp(this.radius * (lastPinch / pinch), 35, 1900);
+          this.radius = THREE.MathUtils.clamp(this.radius * (lastPinch / pinch), 35, 3000);
         }
         lastPinch = pinch;
         return;
@@ -1518,7 +1523,7 @@ export class CampusScene {
         if (this.mode !== 'aerial') return;
         e.preventDefault();
         this.tween = null;
-        this.radius = THREE.MathUtils.clamp(this.radius * (1 + Math.sign(e.deltaY) * 0.09), 35, 1900);
+        this.radius = THREE.MathUtils.clamp(this.radius * (1 + Math.sign(e.deltaY) * 0.09), 35, 3000);
       },
       { passive: false },
     );

@@ -224,3 +224,7 @@ src/ui/         React panels, minimap, joystick      docs/        roadmap, sourc
 ### Immersive Campus beta
 
 The experimental AR tabletop and VR viewpoint are under **More → Immersive AR / VR**. Device support varies; ordinary 3D and 2D modes remain available. See [preview notes](docs/v10-immersive-preview.md) for architectural and XR limitations.
+
+### Chromatic Campus (10.1)
+
+Choose Midnight Blue, Jade Explorer or Violet Horizon in Settings → Dashboard accent. Home frames the mapped campus. Named hostels use original modeled window recesses and colour families; approximate dimensions remain labeled. See [release notes](docs/v10.1-colour-and-architecture.md).

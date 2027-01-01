@@ -1,3 +1,4 @@
+import { campusColor } from '../data/visualPalette';
 import { useEffect, useRef, useState } from 'react';
 import { OSM_ATTRIBUTION, type OsmData, type OsmPlace } from '../gis/osm';
 
@@ -61,6 +62,16 @@ export function drawOsmMap(
   }
   g.setLineDash([]);
 
+  // The same public mapped railway appears in the 2D view.
+  for (const track of data.railways ?? []) {
+    if(track.points.length<2)continue;
+    g.beginPath();
+    track.points.forEach((p,i)=>i===0?g.moveTo(px(p.x),pz(p.z)):g.lineTo(px(p.x),pz(p.z)));
+    g.strokeStyle='#62636a';g.lineWidth=Math.max(1.6,view.scale*2.8);g.setLineDash([]);g.stroke();
+    g.strokeStyle='#fbf1db';g.lineWidth=Math.max(.7,view.scale);g.setLineDash([3,5]);g.stroke();
+    g.setLineDash([]);
+  }
+
   if (data.campusBoundary) {
     g.strokeStyle = '#527c8a';
     g.lineWidth = 2;
@@ -73,8 +84,8 @@ export function drawOsmMap(
   }
 
   for (const b of data.buildings) {
-    g.fillStyle = b.category === 'hostel' ? '#e3b98a' : '#dcc7a4';
-    g.strokeStyle = '#b39a72';
+    g.fillStyle = campusColor(b.category) + 'b5';
+    g.strokeStyle = '#657b83';
     g.lineWidth = 0.7;
     g.beginPath();
     b.polygon.forEach((p, i) => (i === 0 ? g.moveTo(px(p.x), pz(p.z)) : g.lineTo(px(p.x), pz(p.z))));

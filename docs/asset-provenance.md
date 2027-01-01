@@ -41,3 +41,7 @@ Kept in `public/models/academic/` as offline-staged architectural references / B
 ## v10 beta
 
 Mapped outline: OSM way 128964693 (ODbL); wall form illustrative. Terrain, residence facade embellishments, planting and AR miniature are original procedural geometry; no new third-party models or benchmark assets. Terrain is not DEM-derived.
+
+## v10.1
+
+Independent residence facade geometry, category colours, dashboard accents and terrain palette are original AmritaVerse code. Based on existing OSM footprint data (ODbL); facade variations are illustrative. No files from the uploaded reference archive were integrated.

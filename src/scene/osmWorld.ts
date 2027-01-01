@@ -1,3 +1,5 @@
+import { campusColor } from '../data/visualPalette';
+import { residencePalette, residenceBays } from './residenceFacade';
 import { landscapeHeight } from './terrain';
 import { FULL_EXTERIOR_IDS } from './fullArchitecture';
 /**
@@ -73,6 +75,8 @@ function facadeTexture(): THREE.CanvasTexture {
       g.fillRect(x, y, 36, 4);
     }
   }
+  // Flat neutral swatch for the geometric residence facades (UV 0.02,0.98).
+  g.fillStyle = '#ffffff'; g.fillRect(0,0,10,10);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -228,28 +232,31 @@ class GeometryBatch {
   }
 }
 
-function labelSprite(text: string, priority: number): THREE.Sprite {
+function labelSprite(text: string, priority: number, category: OsmCategory): THREE.Sprite {
   const short = compactLabel(text);
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 96;
   const g = c.getContext('2d')!;
-  const fontSize = priority >= 3 ? 40 : 34;
+  let fontSize = priority >= 3 ? 38 : 32;
   g.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-  const w = Math.min(480, Math.max(128, g.measureText(short).width + 52));
+  while (g.measureText(short).width > 402 && fontSize > 20) {fontSize--;g.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;}
+  const w = Math.min(480, Math.max(128, g.measureText(short).width + 68));
   const x = (512 - w) / 2;
   // Crisp v6.0 royal-blue / midnight-navy pill with subtle gold hairline
-  g.fillStyle = priority >= 3 ? 'rgba(16, 48, 108, 0.94)' : 'rgba(7, 20, 38, 0.88)';
+  g.fillStyle = 'rgba(10, 28, 39, 0.94)';
   g.beginPath();
   g.roundRect(x, 14, w, 68, 34);
   g.fill();
-  g.strokeStyle = priority >= 3 ? 'rgba(96, 165, 250, 0.95)' : 'rgba(212, 175, 55, 0.78)';
+  g.strokeStyle = campusColor(category);
   g.lineWidth = 4;
   g.stroke();
+  g.fillStyle = campusColor(category);
+  g.beginPath();g.arc(x+24,48,7,0,Math.PI*2);g.fill();
   g.fillStyle = '#f8fafc';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(short, 256, 49);
+  g.fillText(short, 266, 49, w-55);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
@@ -566,12 +573,54 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       ? computeCourtyardHole(poly, 10.5, 14)
       : null;
 
-    const addWallRing = (ring: LocalPoint[], shadeBase = 0.92) => {
+    const detailedResidence = building.category === 'hostel' && !!building.name;
+    const palette = residencePalette(building.id, !!courtyard, h);
+    // Each residence opening is actual recessed geometry, not a pasted facade.
+    const addWallRing = (ring: LocalPoint[], shadeBase = 0.92, inner = false) => {
+      const area = ring.reduce((v,a,i)=>{const b=ring[(i+1)%ring.length];return v+a.x*b.z-b.x*a.z;},0);
+      const side = (area > 0 ? 1 : -1) * (inner ? -1 : 1);
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i];
         const b = ring[(i + 1) % ring.length];
         const edgeLen = Math.hypot(b.x - a.x, b.z - a.z);
         if (edgeLen < 0.05) continue;
+        if (detailedResidence) {
+          const dx=(b.x-a.x)/edgeLen,dz=(b.z-a.z)/edgeLen;
+          const nx=dz*side,nz=-dx*side;
+          type P=[number,number,number];
+          const point=(u:number,y:number,depth=0):P=>[a.x+dx*u-nx*depth,y,a.z+dz*u-nz*depth];
+          const quad=(color:string,p0:P,p1:P,p2:P,p3:P)=>{
+            batch.setColor(color,shadeBase);
+            const start=batch.uvs.length;
+            batch.quad(p0,p1,p2,p3);
+            for(let v=0;v<6;v++){batch.uvs[start+v*2]=.02;batch.uvs[start+v*2+1]=.98;}
+          };
+          const rect=(color:string,l:number,r:number,bot:number,top:number,depth=0)=>{
+            if(r-l<.001 || top-bot<.001)return;
+            quad(color,point(l,bot,depth),point(r,bot,depth),point(r,top,depth),point(l,top,depth));
+          };
+          const bays=residenceBays(edgeLen,h,palette);
+          if(!bays.length)rect(palette.wall,0,edgeLen,0,h);
+          for(const w of bays){
+            const {left:l,right:r,bottom:lo,top:hi,cellLeft:cl,cellRight:cr,floorBottom:fb,floorTop:ft}=w;
+            rect(palette.wall,cl,l,fb,ft);rect(palette.wall,r,cr,fb,ft);
+            rect(palette.wall,l,r,fb,lo);rect(palette.wall,l,r,hi,ft);
+            const depth=0.22;
+            quad(palette.reveal,point(l,lo),point(l,lo,depth),point(l,hi,depth),point(l,hi));
+            quad(palette.reveal,point(r,lo,depth),point(r,lo),point(r,hi),point(r,hi,depth));
+            quad(palette.trim,point(l,lo,depth),point(r,lo,depth),point(r,lo),point(l,lo));
+            quad(palette.reveal,point(l,hi),point(r,hi),point(r,hi,depth),point(l,hi,depth));
+            rect(palette.glass,l,r,lo,hi,depth);
+            const mid=(l+r)/2;
+            rect(palette.trim,mid-.045,mid+.045,lo,hi,depth-.018);
+            rect(palette.trim,l,r,lo,lo+.09,depth-.019);
+            // Sill top and fascia project slightly, with explicit geometry.
+            quad(palette.trim,point(l-.10,lo,.04),point(r+.10,lo,.04),point(r+.10,lo,-.18),point(l-.10,lo,-.18));
+            rect(palette.trim,l-.10,r+.10,lo-.08,lo,-.18);
+          }
+          continue;
+        }
+
         batch.setColor(baseColor, shadeBase + ((i * 37) % 10) * 0.012);
         const before = batch.positions.length;
         batch.quad(
@@ -593,7 +642,7 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     // Outer walls + real inward-facing courtyard walls when hollow!
     addWallRing(poly, 0.92);
     if (courtyard) {
-      addWallRing([...courtyard.hole].reverse(), 0.85);
+      addWallRing([...courtyard.hole].reverse(), 0.85, true);
       // Real ground-level lush courtyard grass + crisp paved cross-paths inside the hole!
       const ch = courtyard.hole;
       courtFloorBatch.setColor('#69a04c');
@@ -1069,7 +1118,7 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   );
   for (const place of sorted.slice(0, 160)) {
     const priority = LABEL_PRIORITY[place.category];
-    const sprite = labelSprite(place.name, priority);
+    const sprite = labelSprite(place.name, priority, place.category);
     const building = buildingById.get(place.refId);
     sprite.position.set(place.x, (building?.height ?? 4) + 9, place.z);
     sprite.visible = priority >= 3;
