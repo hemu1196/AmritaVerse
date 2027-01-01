@@ -10,16 +10,16 @@ export interface OnboardingLesson {
 }
 
 export const ONBOARDING_LESSONS: readonly OnboardingLesson[] = [
-  { id: 'welcome', title: 'Welcome to AmritaVerse', body: 'Explore Amrita Vishwa Vidyapeetham Coimbatore in interactive 3D with verified footprints, living scenery, and smart navigation.' },
-  { id: 'orbit', title: 'Rotate, Zoom & Explore', body: 'Drag to orbit, scroll or pinch to zoom, and use the directional pad or arrow keys to move around campus.', selector: '.map-controls' },
-  { id: 'view', title: 'Switch 2D & 3D Maps', body: 'Toggle cleanly between the 3D campus world and the interactive 2D geographic overview.', selector: '[aria-label="View"]' },
-  { id: 'modes', title: 'Aerial, Walk & Drive', body: 'Fly overhead in Aerial mode, explore roads in first-person Walk mode, or cruise campus lanes in Drive mode.', selector: '[aria-label="Camera mode"]' },
-  { id: 'search', title: 'Search Places & Hostels', body: 'Open Search to find academic blocks, hostels, canteens, sports grounds, and landmarks with instant camera focus.', selector: '.panel-toggle' },
-  { id: 'select', title: 'Select Any Building', body: 'Click or tap any building to open its contextual info card, distance estimate, favorites, and directions.' },
-  { id: 'routes', title: 'Plan Campus Routes', body: 'Pick a start and destination inside the Search drawer to highlight walking or driving routes along real roads.', selector: '.panel-toggle' },
-  { id: 'env', title: 'Change Environment Modes', body: 'Switch between Morning, Afternoon, Evening, and Rainy scenes with dynamic sunlight, shadows, and rain.', selector: '.env-picker' },
-  { id: 'ai', title: 'Ask the AI Campus Assistant', body: 'Ask questions like “Where is AB 3?” or “How do I reach Central Library?” in English, Telugu, or Tamil.', selector: '.desktop-only-ai' },
-  { id: 'tours', title: 'Tours & AR/VR Preview', body: 'Open the menu for guided campus tours, photo comparison, fullscreen, and experimental WebXR AR/VR modes.', selector: '.more-menu-wrap button' },
+  { id: 'aerial', title: 'Aerial Camera Movement', body: 'Drag to orbit 360°, scroll or pinch to zoom, and use the directional pad to fly smoothly over campus.', selector: '.map-controls' },
+  { id: 'view', title: 'Switch 2D & 3D Maps', body: 'Toggle between the 3D campus world and the crisp top-down 2D OpenStreetMap overview.', selector: '[aria-label="View"]' },
+  { id: 'select', title: 'Select Any Building', body: 'Open Search or click any building on campus to inspect details, verified source info, and distance.', selector: '.panel-toggle' },
+  { id: 'walk', title: 'Enter Walk Mode', body: 'Switch to Walk to spawn your animated student avatar with a backpack and explore campus paths.', selector: '[aria-label="Camera mode"]' },
+  { id: 'walk-cam', title: 'Running & Walk Cameras', body: 'In Walk mode, hold Shift to run and press C to cycle 1st-person, over-the-shoulder, and 3rd-person orbit views.', selector: '[aria-label="Camera mode"]' },
+  { id: 'drive', title: 'Enter Drive Mode', body: 'Switch to Drive to pick an EV sedan, shuttle, hatchback, van, bicycle, or e-scooter on campus roads.', selector: '[aria-label="Camera mode"]' },
+  { id: 'drive-ctrl', title: 'Acceleration & Steering', body: 'Use W/S/A/D or continuous press-and-hold touch pedals, P/R/N/D gears, Space parking brake, and C camera switch.', selector: '[aria-label="Camera mode"]' },
+  { id: 'navigate', title: 'Navigate to a Destination', body: 'Use Search → Route planner or Campus Missions to draw a route and follow it on foot or with Auto Route.', selector: '.panel-toggle' },
+  { id: 'env', title: 'Environment & Lighting', body: 'Switch between Morning, Afternoon, Evening, and Rainy scenes with dynamic sunlight, rain, and wet roads.', selector: '.env-picker' },
+  { id: 'ai-tours', title: 'AI Guide & Campus Tours', body: 'Ask the AI Assistant to fly to AB-3, switch to Walk/Rainy mode, or start guided tours from the Menu.', selector: '.desktop-only-ai' },
 ];
 
 export function isOnboardingDone(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): boolean {

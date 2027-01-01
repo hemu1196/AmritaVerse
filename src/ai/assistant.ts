@@ -21,6 +21,8 @@ export type AssistantAction =
   | { type: 'route'; fromId: string | null; toId: string }
   | { type: 'tour'; tourId: string }
   | { type: 'list'; category: string }
+  | { type: 'mode'; mode: 'aerial' | 'walk' | 'drive' }
+  | { type: 'env'; env: 'morning' | 'midday' | 'golden' | 'rain' }
   | { type: 'none' };
 
 export type AssistantLanguage = 'en' | 'te' | 'ta';
@@ -222,6 +224,35 @@ export function askAssistant(question: string, ctx: AssistantContext): Assistant
 
   if (/^(hi|hello|hey|namaste|నమస్తే|வணக்கம்)\b/i.test(question.trim()) || has(['help', 'what can you do'])) {
     return { text: t.hello, language, action: { type: 'none' }, citations: [source], confidence: 'directory' };
+  }
+
+  // Executable simulation mode commands
+  if (/\b(walk|walking)\s*mode\b|\bswitch to walk\b|\benter walk\b/.test(lower)) {
+    return { text: 'Switching to Walk mode. Use WASD or the joystick to explore campus on foot.', language, action: { type: 'mode', mode: 'walk' }, citations: [source], confidence: 'directory' };
+  }
+  if (/\b(drive|driving)\s*mode\b|\bswitch to drive\b|\benter drive\b/.test(lower)) {
+    return { text: 'Switching to Drive mode. Pick a vehicle and use W/S/A/D or touch pedals on campus roads.', language, action: { type: 'mode', mode: 'drive' }, citations: [source], confidence: 'directory' };
+  }
+  if (/\b(aerial|drone|overview)\s*mode\b|\bswitch to aerial\b|\breturn to aerial\b/.test(lower)) {
+    return { text: 'Returning to Aerial explorer mode.', language, action: { type: 'mode', mode: 'aerial' }, citations: [source], confidence: 'directory' };
+  }
+
+  // Executable environment mode commands
+  if (/\brainy?\s*mode\b|\bchange to rain|\bswitch to rain|\bmake it rain/.test(lower)) {
+    return { text: 'Switched to Rainy mode with overcast sky, animated rainfall, and wet-road ambience.', language, action: { type: 'env', env: 'rain' }, citations: [source], confidence: 'directory' };
+  }
+  if (/\bmorning\s*mode\b|\bchange to morning|\bswitch to morning/.test(lower)) {
+    return { text: 'Switched to Morning mode with soft golden sunlight.', language, action: { type: 'env', env: 'morning' }, citations: [source], confidence: 'directory' };
+  }
+  if (/\bafternoon\s*mode\b|\bmidday\s*mode\b|\bchange to afternoon|\bswitch to afternoon/.test(lower)) {
+    return { text: 'Switched to Afternoon mode with bright daylight.', language, action: { type: 'env', env: 'midday' }, citations: [source], confidence: 'directory' };
+  }
+  if (/\bevening\s*mode\b|\bsunset\s*mode\b|\bchange to evening|\bswitch to evening/.test(lower)) {
+    return { text: 'Switched to Evening mode with warm sunset lighting and campus lamps on.', language, action: { type: 'env', env: 'golden' }, citations: [source], confidence: 'directory' };
+  }
+
+  if (/\bsports\s*facilit|\bnearby\s*sports/.test(lower)) {
+    return { text: 'Showing sports facilities in the campus directory.', language, action: { type: 'list', category: 'sports' }, citations: [source], confidence: 'directory' };
   }
 
   const place = findPlace(question, ctx.places);

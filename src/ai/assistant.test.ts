@@ -32,6 +32,14 @@ describe('on-device campus assistant', () => {
     expect(askAssistant('Start a parents tour', ctx).action)
       .toEqual({ type: 'tour', tourId: 'parents' });
   });
+  it('executes simulation mode and environment commands', () => {
+    expect(askAssistant('Switch to Walk mode.', ctx).action).toEqual({ type: 'mode', mode: 'walk' });
+    expect(askAssistant('Enter Drive mode', ctx).action).toEqual({ type: 'mode', mode: 'drive' });
+    expect(askAssistant('Return to Aerial mode', ctx).action).toEqual({ type: 'mode', mode: 'aerial' });
+    expect(askAssistant('Change to Rainy mode.', ctx).action).toEqual({ type: 'env', env: 'rain' });
+    expect(askAssistant('Switch to Evening mode', ctx).action).toEqual({ type: 'env', env: 'golden' });
+    expect(askAssistant('Show me nearby sports facilities.', ctx).action).toEqual({ type: 'list', category: 'sports' });
+  });
   it('answers verified facts with official citation', () => {
     const r = askAssistant('How big is the campus in acres?', ctx);
     expect(r.confidence).toBe('verified');

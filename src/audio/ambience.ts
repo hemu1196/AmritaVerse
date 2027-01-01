@@ -35,6 +35,8 @@ export class CampusAmbience {
   private rainGain: GainNode | null = null;
   private fountainGain: GainNode | null = null;
   private trainGain: GainNode | null = null;
+  private vehicleOsc: OscillatorNode | null = null;
+  private vehicleGain: GainNode | null = null;
   private birdTimer: number | null = null;
   private settings: AmbienceSettings = { ...DEFAULT_AMBIENCE };
 
@@ -85,6 +87,16 @@ export class CampusAmbience {
     this.rainGain = makeBand(2200, 0.5);
     this.fountainGain = makeBand(1200, 1.4);
     this.trainGain = makeBand(95, 1.8);
+    const vOsc = ctx.createOscillator();
+    vOsc.type = 'triangle';
+    vOsc.frequency.value = 65;
+    const vGain = ctx.createGain();
+    vGain.gain.value = 0;
+    vOsc.connect(vGain);
+    vGain.connect(master);
+    vOsc.start();
+    this.vehicleOsc = vOsc;
+    this.vehicleGain = vGain;
     return true;
   }
 
@@ -129,6 +141,37 @@ export class CampusAmbience {
     this.fountainGain?.gain.setTargetAtTime(this.settings.fountain * 0.12 * fAtt, now, 0.2);
     this.trainGain?.gain.setTargetAtTime(this.settings.train * 0.28 * tAtt, now, 0.2);
     this.scheduleBirds();
+  }
+
+  /** Subtle procedural footstep tap (only plays when Sound ON & AudioContext initialized). */
+  playFootstep(running: boolean) {
+    if (!this.settings.enabled || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(running ? 145 : 110, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.065);
+    g.gain.setValueAtTime(running ? 0.14 : 0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  /** Gentle EV hum or muted engine purr tied strictly to real vehicle speedKmh. */
+  updateVehicleAudio(speedKmh: number, isElectric: boolean, active: boolean) {
+    if (!this.ctx || !this.vehicleOsc || !this.vehicleGain) return;
+    const now = this.ctx.currentTime;
+    if (!active || !this.settings.enabled || speedKmh < 0.4) {
+      this.vehicleGain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+    this.vehicleOsc.type = isElectric ? 'sine' : 'triangle';
+    const baseFreq = isElectric ? 110 + speedKmh * 6.5 : 52 + speedKmh * 2.9;
+    this.vehicleOsc.frequency.setTargetAtTime(baseFreq, now, 0.08);
+    this.vehicleGain.gain.setTargetAtTime(Math.min(0.085, 0.02 + speedKmh * 0.0018), now, 0.08);
   }
 
   dispose() {

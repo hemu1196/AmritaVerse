@@ -4,8 +4,8 @@ import { isOnboardingDone, markOnboardingDone, ONBOARDING_LESSONS, ONBOARDING_ST
 describe('interactive onboarding tutorial', () => {
   it('defines all 10 sequential campus lessons', () => {
     expect(ONBOARDING_LESSONS).toHaveLength(10);
-    expect(ONBOARDING_LESSONS[0].title).toContain('AmritaVerse');
-    expect(ONBOARDING_LESSONS[9].title).toContain('AR/VR');
+    expect(ONBOARDING_LESSONS[0].title).toContain('Aerial');
+    expect(ONBOARDING_LESSONS[9].title).toContain('AI Guide');
   });
 
   it('persists completion flag so tutorial does not repeat on every visit', () => {

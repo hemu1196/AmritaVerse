@@ -12,8 +12,15 @@ import {
   type OsmCategory, type OsmData, type OsmPlace, type RouteMode, type Tags,
 } from '../gis/osm';
 import type {
-  Bookmark, CampusScene, CameraMode, LayerToggles, QualityTier,
+  Bookmark, CampusScene, CameraMode, LayerToggles, QualityTier, SimulationTelemetry,
 } from '../scene/CampusScene';
+import {
+  CAMPUS_MISSIONS, loadCompletedMissions, matchMissionIdsForPlace, saveCompletedMissions,
+} from '../data/missions';
+import { VEHICLE_SPECS } from '../simulation/vehicleSim';
+import WalkHud from '../components/WalkHud';
+import DriveHud from '../components/DriveHud';
+import MissionsDrawer from '../components/MissionsDrawer';
 import {
   CONFIDENCE_LABELS, PROTOTYPE_BADGE, buildingConfidence, placeConfidence,
   type ConfidenceRecord,
@@ -79,6 +86,16 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [completedMissions, setCompletedMissions] = useState<string[]>(() => loadCompletedMissions());
+  const [usedGreenVehicle, setUsedGreenVehicle] = useState(false);
+  const [walkSprint, setWalkSprint] = useState(false);
+  const [telemetry, setTelemetry] = useState<SimulationTelemetry>({
+    mode: 'aerial', walkCamMode: 'over-shoulder', walkState: 'idle',
+    driveCamMode: 'chase', vehicleType: 'electric-car',
+    speedKmh: 0, gear: 'P', steerAngleDeg: 0, batteryPct: 92, isElectric: true,
+    headingDeg: 0, paused: false, autoFollow: false, distanceKm: 0, nearestBuilding: null,
+  });
   const [routeFrom, setRouteFrom] = useState('');
   const [routeTo, setRouteTo] = useState('');
   const [routeMode, setRouteMode] = useState<RouteMode>('walk');
@@ -215,6 +232,14 @@ export default function App() {
   const focusEntry = useCallback((entry: Entry, fly = true) => {
     setSelected(entry);
     setExplored((prev) => markExplored(prev, entry.id));
+    const matched = matchMissionIdsForPlace(entry.name);
+    if (matched.length > 0) {
+      setCompletedMissions((prev) => {
+        const next = [...new Set([...prev, ...matched])];
+        if (next.length !== prev.length) saveCompletedMissions(next);
+        return next;
+      });
+    }
     setGateWalk(null);
     setRecent((prev) => {
       const next = [entry.id, ...prev.filter((id) => id !== entry.id)].slice(0, 6);
@@ -313,6 +338,33 @@ export default function App() {
             onQualityAuto: (tier, fps) => {
               setQuality(tier);
               setNotice(`Auto quality: dropped to ${tier} (${fps} FPS) to keep it smooth.`);
+            },
+            onFootstep: (running) => {
+              ambienceRef.current?.playFootstep(running);
+            },
+            onTelemetry: (t) => {
+              setTelemetry(t);
+              if (t.mode === 'drive' && (t.isElectric || t.vehicleType === 'bicycle') && t.speedKmh > 1) {
+                setUsedGreenVehicle(true);
+              }
+              ambienceRef.current?.updateVehicleAudio(t.speedKmh, t.isElectric, t.mode === 'drive');
+            },
+            onInteractBuilding: (placeId) => {
+              const found = osmRef.current?.places.find((p) => p.id === placeId);
+              if (!found) return;
+              setSelected({
+                id: found.id, name: found.name, category: found.category,
+                x: found.x, z: found.z, tags: found.tags, refId: found.refId,
+              });
+              setPanelOpen(true);
+              const matched = matchMissionIdsForPlace(found.name);
+              if (matched.length > 0) {
+                setCompletedMissions((prev) => {
+                  const next = [...new Set([...prev, ...matched])];
+                  if (next.length !== prev.length) saveCompletedMissions(next);
+                  return next;
+                });
+              }
             },
           });
           sceneRef.current = scene;
@@ -715,6 +767,10 @@ export default function App() {
       setCategory(action.category);
       setQuery('');
       setPanelOpen(true);
+    } else if (action.type === 'mode') {
+      toggleMode(action.mode);
+    } else if (action.type === 'env') {
+      applyLighting(action.env);
     }
   };
 
@@ -951,6 +1007,7 @@ export default function App() {
               <div className="more-menu card" role="menu" aria-label="Campus tools menu">
                 <span className="menu-section-lbl">Explore</span>
                 <button role="menuitem" onClick={() => { setPanelOpen((v) => !v); setMoreOpen(false); }}>Search &amp; Places</button>
+                <button role="menuitem" onClick={() => { setMissionsOpen((v) => !v); setMoreOpen(false); }}>Campus Missions ({completedMissions.length}/{CAMPUS_MISSIONS.length})</button>
                 <button role="menuitem" onClick={() => { startArrival(); setPanelOpen(false); setMoreOpen(false); }}>Arrival tour</button>
                 <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
                 <select
@@ -1740,35 +1797,92 @@ export default function App() {
         </section>
       )}
 
-      {mode !== 'aerial' && view === '3d' && webglOk && !sceneError && (
+      {mode === 'walk' && view === '3d' && webglOk && !sceneError && (
         <>
-          <Joystick onMove={(x, y, sprint) => sceneRef.current?.setTouchMove(x, y, sprint)} />
-          <div className="walk-buttons">
-            {mode === 'walk' ? (
-              <button onPointerDown={() => sceneRef.current?.jump()} aria-label="Jump">Jump</button>
-            ) : (
-              <button
-                onPointerDown={() => sceneRef.current?.setTouchMove(0, 1, false)}
-                onPointerUp={() => sceneRef.current?.setTouchMove(0, 0, false)}
-                aria-label="Brake"
-              >
-                Brake
-              </button>
-            )}
-            <button onClick={() => (mode === 'drive' ? sceneRef.current?.resetDrive() : sceneRef.current?.resetWalk())}>
-              {mode === 'drive' ? 'Reset to road' : 'Reset'}
-            </button>
-            <button onClick={() => toggleMode('aerial')}>Exit {mode}</button>
-          </div>
-          <p className="walk-hint">
-            {mode === 'walk'
-              ? 'Drag to look · WASD move · Shift sprint · Space jump · Esc aerial'
-              : 'W/S drive & brake · A/D steer · Shift boost · Space handbrake · R reset to road · Esc aerial'}
-          </p>
+          <Joystick onMove={(x, y, sprint) => sceneRef.current?.setTouchMove(x, y, sprint || walkSprint)} />
+          <WalkHud
+            destinationName={routeTo ? (entries.find((e) => e.id === routeTo)?.name ?? null) : null}
+            distanceM={route?.distanceM ?? null}
+            etaText={route ? formatRouteTime(route.seconds, 'walk') : null}
+            compassDeg={telemetry.headingDeg}
+            walkCamMode={telemetry.walkCamMode}
+            sprint={walkSprint}
+            paused={telemetry.paused}
+            nearestBuilding={telemetry.nearestBuilding}
+            onCycleCam={() => sceneRef.current?.cycleWalkCamera()}
+            onToggleSprint={() => {
+              const next = !walkSprint;
+              setWalkSprint(next);
+              sceneRef.current?.setTouchMove(0, 0, next);
+            }}
+            onInteract={(placeId) => {
+              const found = entries.find((e) => e.id === placeId);
+              if (found) focusEntry(found, false);
+              setPanelOpen(true);
+            }}
+            onTogglePause={() => sceneRef.current?.setSimPaused(!telemetry.paused)}
+            onReset={() => sceneRef.current?.resetWalk()}
+            onExit={() => toggleMode('aerial')}
+            onJump={() => sceneRef.current?.jump()}
+          />
         </>
       )}
-      {view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && (
-        <div className={mode !== 'aerial' ? 'dpad-wrap dpad-wrap-walk' : 'dpad-wrap'}>
+
+      {mode === 'drive' && view === '3d' && webglOk && !sceneError && (
+        <DriveHud
+          speedKmh={telemetry.speedKmh}
+          gear={telemetry.gear}
+          steerAngleDeg={telemetry.steerAngleDeg}
+          batteryPct={telemetry.batteryPct}
+          isElectric={telemetry.isElectric}
+          vehicleType={telemetry.vehicleType}
+          driveCamMode={telemetry.driveCamMode}
+          compassDeg={telemetry.headingDeg}
+          paused={telemetry.paused}
+          autoFollow={telemetry.autoFollow}
+          hasRoute={Boolean(route && route.points.length >= 2)}
+          destinationName={routeTo ? (entries.find((e) => e.id === routeTo)?.name ?? null) : null}
+          distanceKm={telemetry.distanceKm}
+          onSelectVehicle={(type) => {
+            sceneRef.current?.setVehicleType(type);
+            if (VEHICLE_SPECS[type].isElectric || type === 'bicycle') setUsedGreenVehicle(true);
+          }}
+          onSelectGear={(gear) => sceneRef.current?.setDriveGear(gear)}
+          onCycleCam={() => sceneRef.current?.cycleDriveCamera()}
+          onDriveInput={(patch) => sceneRef.current?.setDriveInput(patch)}
+          onToggleAutoFollow={() => sceneRef.current?.setDriveAutoFollow(!telemetry.autoFollow)}
+          onTogglePause={() => sceneRef.current?.setSimPaused(!telemetry.paused)}
+          onReset={() => sceneRef.current?.resetDrive()}
+          onExit={() => toggleMode('aerial')}
+        />
+      )}
+
+      <MissionsDrawer
+        open={missionsOpen}
+        completedIds={completedMissions}
+        usedGreenVehicle={usedGreenVehicle}
+        onClose={() => setMissionsOpen(false)}
+        onLocateMission={(missionId) => {
+          const m = CAMPUS_MISSIONS.find((x) => x.id === missionId);
+          if (!m) return;
+          const match = entries.find((e) => m.match.test(e.name));
+          if (match) {
+            setView('3d');
+            focusEntry(match, true);
+            setMissionsOpen(false);
+          } else {
+            setNotice(`“${m.title}” is not in the currently loaded offline list.`);
+          }
+        }}
+        onReset={() => {
+          setCompletedMissions([]);
+          setUsedGreenVehicle(false);
+          saveCompletedMissions([]);
+        }}
+      />
+
+      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && (
+        <div className="dpad-wrap">
           <DirectionalPad
             compass={compass}
             onMove={(dx, dy) => sceneRef.current?.moveFourWay(dx, dy)}
