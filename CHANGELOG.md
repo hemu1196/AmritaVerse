@@ -2,6 +2,16 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [8.0.0] — 2026-12-31 (High-Fidelity Modular Architectural Asset Engine)
+- **Reusable Modular PBR glTF 2.0 Engine (`pipeline/arch_kit.py`, `pipeline/build_v8_assets.py`):** Introduced a zero-Blender-dependency Python 3 + Pillow architectural modelling library with a shared **12-material PBR palette** and embedded procedural PNG textures (Mangalore terracotta clay tile, standing-seam metal, warm brushed copper patina, silicon photovoltaic solar array).
+- **3 New Live Zero-Duplicate Landmark GLBs (`public/models/academic/`, `public/models/manifest.json`):**
+  - `central-library-crown.glb` (`251.0 KB`, `2,900` tris): multi-tier octagonal copper dome with 16 standing ribs, cream clerestory drum with 16 glazed arched bays, cornice rings, lantern cupola, and brass finial — replaces `procedural-library-dome`.
+  - `auditorium-vault.glb` (`150.9 KB`, `1,796` tris): 22-segment ribbed standing-seam barrel vault roof with 9 structural arch ribs, terracotta eaves, glazed arched gable ends, and ridge ventilator — replaces `procedural-auditorium-roof`.
+  - `cir-atrium.glb` (`32.1 KB`, `354` tris): pitched glazed skylight atrium with silver mullions, cream perimeter curb, and corner finials — replaces `procedural-cir-atrium`.
+- **Exact Real-OSM Anchor Snapping (`src/scene/structure.ts`, `src/scene/glbLoader.ts`):** Added `userData.anchor` forwarding (`x, y, z, rotY, scale`) so replacement GLBs snap to the millimetre onto real OSM interior roof anchors while cleanly hiding matching procedural fallbacks (zero duplicate geometry, zero drift).
+- **Governance & Docs:** Added [docs/v8-reference-architecture-audit.md](docs/v8-reference-architecture-audit.md) (evaluating monolithic `campus.glb` vs modular zone/landmark GLBs) and [docs/asset-provenance.md](docs/asset-provenance.md) (complete asset registry, triangle counts, licenses, and zero-copy confirmation for unlicensed third-party repositories).
+- **Cache Bust:** `package.json` → `8.0.0`, `public/sw.js` → `amritaverse-v8.0.0`.
+
 ## [7.1.0] — 2026-12-31 (Real World Infrastructure Reconstruction)
 - **Original GLB Infrastructure & Railway Assets (`pipeline/build_v71_assets.py`, `public/models/manifest.json`):**
   - `public/models/infrastructure/main-entrance.glb` (`71.3 KB`, `816` tris, embedded 256×256 procedural Mangalore terracotta clay-tile PNG): photo-inspired public campus welcome pavilion exterior with cream plinth, 6 tapered warm timber/brick columns, upper glazed clerestory gallery, sweeping two-tier hipped terracotta roof, brass finials, and low decorative flanking signage wing walls (`non-security`). Placed north of the real OSM level crossing at `(66.5, 491.5)`.
