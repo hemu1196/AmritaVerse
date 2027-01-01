@@ -110,6 +110,7 @@ export interface OsmData {
   areas: OsmArea[];
   places: OsmPlace[];
   railways?: OsmRailway[];
+  campusBoundary?: { id: string; polygon: LocalPoint[] };
   fetchedAt: string;
   endpoint: string;
   sourceKind?: OsmSourceKind;
@@ -136,7 +137,7 @@ export function overpassQuery(bbox = CAMPUS_BBOX): string {
 out geom;`;
 }
 
-const CACHE_KEY = 'amritaverse-osm-v2';
+const CACHE_KEY = 'amritaverse-osm-v3';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_URL = 'geojson/amrita-osm-snapshot.json';
 
@@ -168,11 +169,13 @@ export async function fetchOsmCampus(
 ): Promise<OsmData> {
   let staleCached: OsmData | null = null;
   try {
-    const raw = globalThis.localStorage?.getItem(CACHE_KEY);
+    const current = globalThis.localStorage?.getItem(CACHE_KEY);
+    // Old cache is usable offline, but refresh it when online to obtain the mapped outline.
+    const raw = current ?? globalThis.localStorage?.getItem('amritaverse-osm-v2');
     if (raw) {
       const cached = JSON.parse(raw) as { at: number; data: OsmData };
       if (cached?.data && Array.isArray(cached.data.buildings) && cached.data.buildings.length > 0) {
-        if (Date.now() - cached.at < CACHE_TTL_MS) {
+        if (current && Date.now() - cached.at < CACHE_TTL_MS) {
           return { ...cached.data, sourceKind: 'cache' };
         }
         staleCached = { ...cached.data, sourceKind: 'cache' };
@@ -386,6 +389,7 @@ export function parseOsm(
   const areas: OsmArea[] = [];
   const places: OsmPlace[] = [];
   const railways: OsmRailway[] = [];
+  let campusBoundary: OsmData["campusBoundary"];
 
   const addBuilding = (id: string, tags: Tags, polygon: LocalPoint[]) => {
     if (polygon.length < 3) return;
@@ -439,6 +443,10 @@ export function parseOsm(
     // way
     if (!el.geometry || el.geometry.length < 2) continue;
     const points = toLocal(el.geometry);
+    if (el.id === 128964693 && tags.amenity === "university" && points.length >= 4 &&
+      Math.hypot(points[0].x - points[points.length - 1].x, points[0].z - points[points.length - 1].z) < 0.01) {
+      campusBoundary = { id: "way/128964693", polygon: points.slice(0, -1) };
+    }
     if (tags.building) {
       addBuilding(`way/${el.id}`, tags, points);
     } else if (tags.railway) {
@@ -495,7 +503,7 @@ export function parseOsm(
   const sw = latLonToLocal({ lat: CAMPUS_BBOX.south, lon: CAMPUS_BBOX.west }, CAMPUS_CENTRE);
   const ne = latLonToLocal({ lat: CAMPUS_BBOX.north, lon: CAMPUS_BBOX.east }, CAMPUS_CENTRE);
   return {
-    buildings, roads, areas, places: deduped, railways, fetchedAt, endpoint,
+    buildings, roads, areas, places: deduped, railways, campusBoundary, fetchedAt, endpoint,
     bounds: { minX: sw.x, maxX: ne.x, minZ: ne.z, maxZ: sw.z },
   };
 }

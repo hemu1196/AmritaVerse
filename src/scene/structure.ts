@@ -362,6 +362,9 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
     if (!edges.length) continue;
 
     const isMajor = kind !== 'generic' || area > 500;
+    // Distinct approximate residence facade families, derived from envelope proportions.
+    // No unsupported claims about actual balcony locations or dimensions.
+    const hostelFamily = kind === 'hostel' ? (area > 2600 ? 'courtyard' : h > 15 ? 'vertical' : 'low-rise') : null;
     const isAcademicOrHostel = [
       'ab2', 'ab3', 'ab4', 'asb', 'cir', 'library', 'hostel', 'academic', 'guest-house',
     ].includes(kind);
@@ -393,7 +396,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
         }
         // Vertical peach piers on AB 3, AB 2, CIR, ASB, Library & long hostels
         if (
-          (kind === 'ab3' || kind === 'ab2' || kind === 'library' || kind === 'cir' || kind === 'asb') &&
+          (kind === 'ab3' || kind === 'ab2' || kind === 'library' || kind === 'cir' || kind === 'asb' || hostelFamily === 'vertical') &&
           e.length >= 12
         ) {
           const pierSpacing = kind === 'ab3' ? 8.5 : 10.5;
@@ -410,7 +413,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
 
     // 3. Recessed window units strictly aligned along EVERY real polygon edge
     if (isMajor) {
-      const winSpacing = kind === 'ab3' || kind === 'library' ? 4.4 : 5.2;
+      const winSpacing = hostelFamily === 'vertical' ? 3.6 : hostelFamily === 'courtyard' ? 4.3 : kind === 'ab3' || kind === 'library' ? 4.4 : 5.2;
       const winCap = isSmall ? 8500 : 16000;
       for (const e of edges) {
         if (e.length < 5.5 || winFrameMats.length >= winCap) continue;
@@ -427,6 +430,15 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
             const wScale = kind === 'ab3' ? 1.15 : kind === 'library' ? 1.25 : 0.95;
             push(winFrameMats, wx + e.nx * 0.12, y, wz + e.nz * 0.12, e.rotY, wScale, 1, 1);
             push(winGlassMats, wx + e.nx * 0.22, y, wz + e.nz * 0.22, e.rotY, wScale, 1, 1);
+            if (hostelFamily) {
+              // Original modeled sills, lintels and shading fins; batched, no separate draw per bay.
+              const depth = hostelFamily === 'vertical' ? 0.50 : 0.85;
+              addStaticBox(M.cream, 2.2*wScale, 0.16, depth,
+                wx+e.nx*depth/2,y-1.12,wz+e.nz*depth/2,e.rotY);
+              if (hostelFamily !== 'vertical' && y+1.23<h)
+                addStaticBox(M.white, 2.5*wScale, 0.22, depth+0.22,
+                  wx+e.nx*depth/2,y+1.22,wz+e.nz*depth/2,e.rotY);
+            }
           }
         }
       }
@@ -742,58 +754,24 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
     }
   }
 
-  // ---- Generalized decorative campus perimeter wall (convex hull of real OSM features,
-  // +36 m buffer, automatic openings wherever drivable roads cross — illustrative, non-security).
-  if (!onlyId) {
-    const hullPts: LocalPoint[] = [];
-    for (const b of data.buildings) {
-      for (const p of b.polygon) hullPts.push(p);
-    }
-    for (const a of data.areas ?? []) {
-      if (a.kind === 'sports' || a.kind === 'water') {
-        for (const p of a.polygon) hullPts.push(p);
-      }
-    }
-    if (hullPts.length >= 6) {
-      // Andrew's monotone chain convex hull
-      const sorted = [...hullPts].sort((p, q) => p.x - q.x || p.z - q.z);
-      const cross = (o: LocalPoint, a: LocalPoint, b: LocalPoint) =>
-        (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
-      const lower: LocalPoint[] = [];
-      for (const p of sorted) {
-        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-        lower.push(p);
-      }
-      const upper: LocalPoint[] = [];
-      for (let i = sorted.length - 1; i >= 0; i--) {
-        const p = sorted[i];
-        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-        upper.push(p);
-      }
-      const rawHull = [...lower.slice(0, -1), ...upper.slice(0, -1)];
-      const cx = rawHull.reduce((s, p) => s + p.x, 0) / rawHull.length;
-      const cz = rawHull.reduce((s, p) => s + p.z, 0) / rawHull.length;
-      const hull = rawHull.map((p) => {
-        const dx = p.x - cx, dz = p.z - cz;
-        const l = Math.hypot(dx, dz) || 1;
-        return { x: p.x + (dx / l) * 36, z: p.z + (dz / l) * 36 };
-      });
+  // Illustrative perimeter treatment on the mapped university outline, not a surveyed physical wall.
+  if (!onlyId && data.campusBoundary) {
+    const hull = data.campusBoundary.polygon;
+    if (hull.length >= 3) {
       const wallMats: THREE.Matrix4[] = [];
       const plinthMats: THREE.Matrix4[] = [];
       const capMats: THREE.Matrix4[] = [];
       const pillarMats: THREE.Matrix4[] = [];
       const pillarCapMats: THREE.Matrix4[] = [];
-      const drivableSegs = data.roads.filter((r) => r.drivable).flatMap((r) =>
+      const drivableSegs = data.roads.flatMap((r) =>
         r.points.slice(0, -1).map((p, i) => ({ a: p, b: r.points[i + 1], w: r.width })),
       );
       const railSegs = (data.railways ?? []).flatMap((rw) =>
         rw.points.slice(0, -1).map((p, i) => ({ a: p, b: rw.points[i + 1] })),
       );
       const clearOfCorridors = (x: number, z: number) => {
-        if (Math.hypot(x - 42.9, z - 512.3) < 28) return false;
-        if (Math.hypot(x - 66.5, z - 491.5) < 20) return false;
-        if (drivableSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 6.5)) return false;
-        if (railSegs.some((s) => Math.abs(s.a.x - x) < 90 && Math.abs(s.a.z - z) < 90 && distanceToSegment({ x, z }, s.a, s.b).dist < 7.5)) return false;
+        if (drivableSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 3)) return false;
+        if (railSegs.some((s) => distanceToSegment({ x, z }, s.a, s.b).dist < 7.5)) return false;
         return true;
       };
 
@@ -802,35 +780,35 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
         const b = hull[(i + 1) % hull.length];
         const dx = b.x - a.x, dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
-        if (len < 6) continue;
-        const steps = Math.max(1, Math.round(len / 14));
+        if (len < 0.1) continue;
+        const steps = Math.max(1, Math.ceil(len / 3));
         const segLen = len / steps;
         const ry = Math.atan2(dx, dz);
         for (let k = 0; k < steps; k++) {
           const t0 = k / steps, t1 = (k + 1) / steps;
           const mx = a.x + dx * ((t0 + t1) / 2);
           const mz = a.z + dz * ((t0 + t1) / 2);
-          if (!clearOfCorridors(mx, mz)) continue;
+          if (!clearOfCorridors(mx, mz) || !clearOfCorridors(a.x + dx*t0, a.z + dz*t0) || !clearOfCorridors(a.x + dx*t1, a.z + dz*t1)) continue;
           // Continuous foundation plinth grounded cleanly below grade (-0.35 m)
           push(plinthMats, mx, 0.12, mz, ry, 0.96, 0.85, segLen + 0.14);
           // Cream/ivory masonry bay
-          push(wallMats, mx, 1.42, mz, ry, 0.72, 2.15, segLen - 0.14);
+          push(wallMats, mx, 1.42, mz, ry, 0.72, 2.15, segLen + 0.04);
           // Warm terracotta/sandstone coping cap
           push(capMats, mx, 2.58, mz, ry, 0.98, 0.24, segLen + 0.12);
           const px = a.x + dx * t0;
           const pz = a.z + dz * t0;
-          if (clearOfCorridors(px, pz)) {
+          if (k % 4 === 0 && clearOfCorridors(px, pz)) {
             push(pillarMats, px, 1.45, pz, ry, 1.08, 3.15, 1.08);
             push(pillarCapMats, px, 3.12, pz, ry, 1.32, 0.24, 1.32);
           }
         }
       }
       if (wallMats.length) {
-        makeInstanced(unitBoxGeo, M.cream, plinthMats, false);
-        makeInstanced(unitBoxGeo, M.white, wallMats, true);
-        makeInstanced(unitBoxGeo, M.terracotta, capMats, false);
-        makeInstanced(unitBoxGeo, M.cream, pillarMats, true);
-        makeInstanced(unitBoxGeo, M.terracotta, pillarCapMats, false);
+        group.add(makeInstanced(unitBoxGeo, M.cream, plinthMats, false));
+        group.add(makeInstanced(unitBoxGeo, M.white, wallMats, true));
+        group.add(makeInstanced(unitBoxGeo, M.terracotta, capMats, false));
+        group.add(makeInstanced(unitBoxGeo, M.cream, pillarMats, true));
+        group.add(makeInstanced(unitBoxGeo, M.terracotta, pillarCapMats, false));
       }
     }
   }

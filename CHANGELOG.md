@@ -1,4 +1,10 @@
 ## [9.2.0] — 2027-01-01 (Campus Reality — Complete Signature Landmarks)
+
+## 10.0.0-beta.1 — Immersive Campus preview
+
+- Mapped university outline, illustrative perimeter, continuous distant terrain, original residence facade variations, and improved vegetation.
+- Experimental WebXR AR tabletop and stationary VR viewpoint; capability-aware fallback.
+- Bounded concurrent GLB loading. See [preview notes](docs/v10-immersive-preview.md) for accuracy limits.
 - **5 New Full-Envelope, Exact-OSM-Footprint Landmark GLBs (`pipeline/build_v92_landmarks.py`):**
   - `central-library-complete.glb` (`1,036 KB`, `12,759` tris, `way/380702790`): exact 43-vertex polygon, ivory/cream masonry, 3-floor recessed window bays w/ sills, cornice bands, terracotta coping, **integrated copper patina dome + 16 glazed clerestory bays + lantern + brass finial**.
   - `asb-complete.glb` (`740 KB`, `9,310` tris, `way/380829759`): exact 8-vertex polygon, **vertical concrete brise-soleil fins**, peach masonry, terracotta parapet & OBB-centered embedded PNG rooftop solar array.

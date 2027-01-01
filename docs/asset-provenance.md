@@ -37,3 +37,7 @@ Kept in `public/models/academic/` as offline-staged architectural references / B
 - **Campus footprints, roads, railway centerlines, place names:** © OpenStreetMap contributors, licensed under **ODbL** (attribution displayed in-app).
 - **Owner-supplied photographs (`public/images/loading-hero-*.webp`, `public/reference/`):** Provided by Hemachandra Pinjala for this independent student project.
 - **Weather data:** Live zero-key Open-Meteo API (`api.open-meteo.com`, Coimbatore `10.9036, 76.8997`), cached locally with honest offline fallback.
+
+## v10 beta
+
+Mapped outline: OSM way 128964693 (ODbL); wall form illustrative. Terrain, residence facade embellishments, planting and AR miniature are original procedural geometry; no new third-party models or benchmark assets. Terrain is not DEM-derived.

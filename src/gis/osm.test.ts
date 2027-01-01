@@ -241,3 +241,14 @@ describe('fetchOsmCampus cache & fallback resilience', () => {
     }
   });
 });
+
+describe('mapped campus boundary', () => {
+  it('preserves a closed university way without duplicate closure', () => {
+    const data=parseOsm({elements:[{type:'way',id:128964693,tags:{amenity:'university',name:'Amrita Vishwa Vidyapeetham'},geometry:rect(0,0,100,200)}]});
+    expect(data.campusBoundary?.polygon).toHaveLength(4);
+    expect(data.campusBoundary?.id).toBe('way/128964693');
+  });
+  it('does not invent a boundary when the mapped way is missing',()=>{
+    expect(parseOsm(fixture).campusBoundary).toBeUndefined();
+  });
+});

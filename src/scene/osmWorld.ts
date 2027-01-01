@@ -1,3 +1,4 @@
+import { landscapeHeight } from './terrain';
 import { FULL_EXTERIOR_IDS } from './fullArchitecture';
 /**
  * Builds the REAL campus world from OpenStreetMap geometry (see src/gis/osm.ts).
@@ -270,25 +271,21 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   const rand = mulberry32(424242);
 
   // ---- ground: vast continuous 9.6 km terrain (zero floating island edge / sky gaps!)
-  const groundGeo = new THREE.PlaneGeometry(9600, 9600, 128, 128);
+  const groundGeo = new THREE.PlaneGeometry(12000, 12000, isSmall ? 112 : 192, isSmall ? 112 : 192);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position as THREE.BufferAttribute;
   const gColors = new Float32Array(gPos.count * 3);
   const grass = new THREE.Color('#f4faea');
   const dry = new THREE.Color('#f9eed6');
-  const forest = new THREE.Color('#7ca66c');
+  const forest = new THREE.Color('#6d9168');
   const distant = new THREE.Color('#95b2a0');
+  const rock = new THREE.Color('#a8a197');
   const tmp = new THREE.Color();
   for (let i = 0; i < gPos.count; i++) {
     const x = gPos.getX(i);
     const z = gPos.getZ(i);
     const dist = Math.hypot(x, z);
-    // Perfectly flat inside the mapped campus core; gentle rolling Coimbatore plains beyond.
-    const outer = THREE.MathUtils.smoothstep(dist, 980, 3200);
-    const west = THREE.MathUtils.smoothstep(-x, 1250, 3600);
-    const north = THREE.MathUtils.smoothstep(-z, 1250, 3600);
-    const roll = outer * (22 + 18 * Math.sin(x * 0.0021) * Math.cos(z * 0.0019) + 10 * Math.sin((x + z) * 0.0038));
-    const h = roll + west * west * 190 + west * north * 140;
+    const h = landscapeHeight(x, z, data.bounds);
     gPos.setY(i, h - 0.06);
     // Multi-octave organic color variation (eliminates diagonal sine mowing-stripe banding!)
     const n1 = Math.sin(x * 0.0041 + Math.cos(z * 0.0037) * 2.1);
@@ -297,13 +294,14 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     const patch = THREE.MathUtils.clamp(0.5 + 0.28 * n1 + 0.18 * n2 + 0.1 * n3, 0, 1);
     tmp.copy(grass).lerp(dry, patch * 0.36);
     if (h > 22) tmp.lerp(forest, Math.min(1, (h - 22) / 90));
+    if (h > 350) tmp.lerp(rock, Math.min(0.42,(h-350)/500));
     if (dist > 2200) tmp.lerp(distant, Math.min(0.58, (dist - 2200) / 2400));
     gColors.set([tmp.r, tmp.g, tmp.b], i * 3);
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
   groundGeo.computeVertexNormals();
   const terrainTex = makeTerrainTexture();
-  terrainTex.repeat.set(18, 18);
+  terrainTex.repeat.set(22, 22);
   const ground = new THREE.Mesh(
     groundGeo,
     new THREE.MeshStandardMaterial({ map: terrainTex, vertexColors: true, roughness: 1 }),
@@ -780,8 +778,8 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   );
   const clearOfRoads = (x: number, z: number) => {
     for (const s of roadSegs) {
-      if (Math.abs(s.a.x - x) > 40 && Math.abs(s.b.x - x) > 40) continue;
-      if (Math.abs(s.a.z - z) > 40 && Math.abs(s.b.z - z) > 40) continue;
+      if (x < Math.min(s.a.x,s.b.x)-12 || x > Math.max(s.a.x,s.b.x)+12) continue;
+      if (z < Math.min(s.a.z,s.b.z)-12 || z > Math.max(s.a.z,s.b.z)+12) continue;
       if (distanceToSegment({ x, z }, s.a, s.b).dist < s.w / 2 + 2.8) return false;
     }
     return true;
@@ -789,7 +787,7 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   const clearOfBuildings = (x: number, z: number) =>
     !data.buildings.some(
       (b) => x > b.bbox.minX - 3.2 && x < b.bbox.maxX + 3.2 && z > b.bbox.minZ - 3.2 && z < b.bbox.maxZ + 3.2 &&
-        pointInPolygon({ x, z }, b.polygon),
+        (pointInPolygon({ x, z }, b.polygon) || b.polygon.some((p,i) => distanceToSegment({x,z},p,b.polygon[(i+1)%b.polygon.length]).dist < 3.2)),
     );
   const clearOfSportsAndWater = (x: number, z: number) => {
     if (excludedAreas.some(
@@ -805,8 +803,8 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       for (const rw of data.railways) {
         for (let ri = 0; ri < rw.points.length - 1; ri++) {
           const ra = rw.points[ri], rb = rw.points[ri + 1];
-          if (Math.abs(ra.x - x) > 40 && Math.abs(rb.x - x) > 40) continue;
-          if (Math.abs(ra.z - z) > 40 && Math.abs(rb.z - z) > 40) continue;
+          if (x < Math.min(ra.x,rb.x)-12 || x > Math.max(ra.x,rb.x)+12) continue;
+          if (z < Math.min(ra.z,rb.z)-12 || z > Math.max(ra.z,rb.z)+12) continue;
           if (distanceToSegment({ x, z }, ra, rb).dist < 6.5) return false;
         }
       }
@@ -814,6 +812,26 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     return true;
   };
   const targetTrees = isSmall ? 1650 : 3000;
+  const cells = new Map<string, {x:number;z:number}[]>();
+  const cellSize = 6;
+  const addTree = (x:number,z:number) => {
+    if (!clearOfBuildings(x,z) || !clearOfRoads(x,z) || !clearOfSportsAndWater(x,z)) return;
+    const ix=Math.floor(x/cellSize), iz=Math.floor(z/cellSize);
+    for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++)
+      if(cells.get(`${ix+a},${iz+b}`)?.some(p=>Math.hypot(p.x-x,p.z-z)<cellSize)) return;
+    const key=`${ix},${iz}`; const bucket=cells.get(key)??[];
+    bucket.push({x,z}); cells.set(key,bucket);
+    treePositions.push({x,z,s:0.72+rand()*1.0});
+  };
+  // Public roadside landscaping is illustrative, not an inventory of actual trees.
+  if(data.campusBoundary) for (const road of roadSegs) {
+    const dx=road.b.x-road.a.x,dz=road.b.z-road.a.z,len=Math.hypot(dx,dz);
+    for(let d=8;d<len-6 && treePositions.length<targetTrees*0.26;d+=15) for(const side of [-1,1]) {
+      const x=road.a.x+dx*d/len-dz/len*(road.w/2+5)*side;
+      const z=road.a.z+dz*d/len+dx/len*(road.w/2+5)*side;
+      if(pointInPolygon({x,z},data.campusBoundary.polygon)) addTree(x,z);
+    }
+  }
   let attempts = 0;
   while (treePositions.length < targetTrees && attempts < targetTrees * 16) {
     attempts++;
@@ -835,8 +853,8 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       x = data.bounds.minX + rand() * (data.bounds.maxX - data.bounds.minX);
       z = data.bounds.minZ + rand() * (data.bounds.maxZ - data.bounds.minZ);
     }
-    if (!clearOfBuildings(x, z) || !clearOfRoads(x, z) || !clearOfSportsAndWater(x, z)) continue;
-    treePositions.push({ x, z, s: 0.72 + rand() * 1.15 });
+    if (data.campusBoundary && !pointInPolygon({x,z}, data.campusBoundary.polygon) && rand()<0.60) continue;
+    addTree(x,z);
   }
   const trunkGeo = new THREE.CylinderGeometry(0.2, 0.35, 3.8, isSmall ? 5 : 6);
   // Organic 4-lobe tropical broadleaf crown merged into ONE InstancedMesh (ZERO extra draw calls!)
@@ -856,19 +874,20 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   });
   const canopyGeo = mergeGeometries(lobes, false) ?? new THREE.SphereGeometry(3.0, lSegW, lSegH);
   lobes.forEach((g) => g.dispose());
+  const broadleafPositions = treePositions.filter((_,i)=>i%5!==0);
   const trunks = new THREE.InstancedMesh(
-    trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5036', roughness: 0.96 }), treePositions.length,
+    trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5036', roughness: 0.96 }), broadleafPositions.length,
   );
   // Lush natural tropical broadleaf canopies (deep Coimbatore emerald/olive/mango greens!)
   const canopies = new THREE.InstancedMesh(
     canopyGeo,
     new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, flatShading: true }),
-    treePositions.length,
+    broadleafPositions.length,
   );
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const color = new THREE.Color();
-  treePositions.forEach((p, i) => {
+  broadleafPositions.forEach((p, i) => {
     const yawQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (i * 2.39996) % (Math.PI * 2), 0));
     m.compose(new THREE.Vector3(p.x, 1.9 * p.s, p.z), q, new THREE.Vector3(p.s, p.s, p.s));
     trunks.setMatrixAt(i, m);
@@ -977,7 +996,7 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
           for (const side of [-1, 1]) {
             const x = a.x + ux * d + -uz * side * (road.width / 2 + 3.4);
             const z = a.z + uz * d + ux * side * (road.width / 2 + 3.4);
-            if (!clearOfBuildings(x, z)) continue;
+            if (!clearOfBuildings(x, z) || !clearOfRoads(x,z) || !clearOfSportsAndWater(x,z)) continue;
             spots.push({ x, z, rot: Math.atan2(ux, uz) + Math.PI / 2 });
           }
         }

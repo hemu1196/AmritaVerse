@@ -61,6 +61,17 @@ export function drawOsmMap(
   }
   g.setLineDash([]);
 
+  if (data.campusBoundary) {
+    g.strokeStyle = '#527c8a';
+    g.lineWidth = 2;
+    g.setLineDash([6, 4]);
+    g.beginPath();
+    data.campusBoundary.polygon.forEach((p, i) => i === 0 ? g.moveTo(px(p.x), pz(p.z)) : g.lineTo(px(p.x), pz(p.z)));
+    g.closePath();
+    g.stroke();
+    g.setLineDash([]);
+  }
+
   for (const b of data.buildings) {
     g.fillStyle = b.category === 'hostel' ? '#e3b98a' : '#dcc7a4';
     g.strokeStyle = '#b39a72';

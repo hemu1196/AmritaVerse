@@ -1,3 +1,4 @@
+import { supportsImmersive, type ImmersiveMode } from '../scene/immersive';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PLACES, getPlace, searchPlaces, type PlaceCategory } from '../data/places';
 import { campusGraph, formatDistance, formatWalkTime } from '../navigation/graph';
@@ -136,6 +137,24 @@ export default function App() {
   const [gateWalk, setGateWalk] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [xrOpen,setXrOpen]=useState(false);
+  const [xrSupport,setXrSupport]=useState({ar:false,vr:false});
+  const [xrActive,setXrActive]=useState<ImmersiveMode|null>(null);
+  useEffect(()=>{
+    if(!xrOpen) return;
+    let active=true;
+    void Promise.all([supportsImmersive('immersive-ar'),supportsImmersive('immersive-vr')])
+      .then(([ar,vr])=>{if(active)setXrSupport({ar,vr});});
+    return ()=>{active=false;};
+  },[xrOpen]);
+  const startXr=(mode:ImmersiveMode)=>{
+    const scene=sceneRef.current;
+    if(!scene || view!=='3d') {setNotice('Switch to 3D first.');return;}
+    setXrActive(mode);
+    void scene.enterImmersive(mode,()=>setXrActive(null)).catch(error=>{
+      setXrActive(null);setNotice(error instanceof Error?error.message:'Unable to start immersive mode.');
+    });
+  };
   const hashApplied = useRef(false);
 
   const isReal = dataStatus === 'real' && osm !== null;
@@ -879,6 +898,7 @@ export default function App() {
                   else setNotice('Photo compare needs the real map loaded first.');
                   setMoreOpen(false);
                 }}>Compare photo</button>
+                <button role="menuitem" onClick={() => { setXrOpen(true); setMoreOpen(false); }}>Immersive AR / VR</button>
                 <button role="menuitem" onClick={() => { setPhotoMode(true); setMoreOpen(false); }}>Photo mode</button>
                 <button role="menuitem" onClick={() => { toggleSound(); setMoreOpen(false); }} aria-pressed={soundOn}>
                   {soundOn ? 'Sound off' : 'Sound on'}
@@ -944,11 +964,21 @@ export default function App() {
                 : osm.sourceKind === 'snapshot'
                   ? `bundled snapshot (${new Date(osm.fetchedAt).toLocaleDateString()}, offline fallback)`
                   : `live via Overpass (${new Date(osm.fetchedAt).toLocaleDateString()})`
-            } · real footprints & roads, heights partly estimated · not an official university map`
+            } · real footprints & roads · heights, walls and terrain illustrative · not an official university map`
           : 'Schematic layout with public landmark names — not surveyed, and not for real navigation.'}
       </p>
 
       <p className="prototype-badge">{PROTOTYPE_BADGE}</p>
+      {xrOpen && <section className="xr-panel card" role="dialog" aria-label="Immersive campus">
+        <div className="xr-heading"><h2>Immersive campus</h2><button onClick={()=>setXrOpen(false)} aria-label="Close immersive panel">×</button></div>
+        <p>Experimental WebXR experiences. Device and browser support varies.</p>
+        <button disabled={!xrSupport.ar || !isReal || view!=='3d' || !!xrActive} onClick={()=>startXr('immersive-ar')}>AR tabletop {xrSupport.ar?'':'· unavailable'}</button>
+        <p>Point the camera at a flat surface and tap to place a miniature mapped campus.</p>
+        <button disabled={!xrSupport.vr || !isReal || view!=='3d' || !!xrActive} onClick={()=>startXr('immersive-vr')}>VR viewpoint {xrSupport.vr?'':'· unavailable'}</button>
+        <p>Head-tracked ground-level view on compatible headsets. No locomotion in this preview.</p>
+        {xrActive && <button onClick={()=>void sceneRef.current?.exitImmersive()}>Exit immersive session</button>}
+        <button onClick={()=>{setXrOpen(false);setView('3d');toggleMode('walk');}}>Explore on screen instead</button>
+      </section>}
       {notice && (
         <p className="notice" role="status">
           {notice} <button onClick={() => setNotice(null)} aria-label="Dismiss notice">×</button>
