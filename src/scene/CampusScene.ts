@@ -1,4 +1,5 @@
-import { createTabletop, type ImmersiveMode } from './immersive';
+import { createTabletop } from './immersive';
+import type { ImmersiveMode } from './xrCapabilities';
 import * as THREE from 'three';
 import { PLACES, type Place } from '../data/places';
 import { CAMPUS_EDGES, CAMPUS_NODES } from '../navigation/graph';

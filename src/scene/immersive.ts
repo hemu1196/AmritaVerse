@@ -1,12 +1,6 @@
 import * as THREE from 'three';
 import type { OsmData } from '../gis/osm';
 
-export type ImmersiveMode = 'immersive-ar' | 'immersive-vr';
-export async function supportsImmersive(mode: ImmersiveMode): Promise<boolean> {
-  try { return !!(globalThis.isSecureContext && navigator.xr && await navigator.xr.isSessionSupported(mode)); }
-  catch { return false; }
-}
-
 export function tabletopScale(bounds: OsmData['bounds']): number {
   return 0.85 / Math.max(1, bounds.maxX-bounds.minX, bounds.maxZ-bounds.minZ);
 }

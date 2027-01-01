@@ -1,4 +1,4 @@
-import { supportsImmersive, type ImmersiveMode } from '../scene/immersive';
+import { supportsImmersive, type ImmersiveMode } from '../scene/xrCapabilities';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PLACES, getPlace, searchPlaces, type PlaceCategory } from '../data/places';
 import { campusGraph, formatDistance, formatWalkTime } from '../navigation/graph';
