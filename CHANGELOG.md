@@ -4,6 +4,13 @@
 - Integrated PR #13 UI clearance fixes and XR capability tests; updated the development test runner to resolve all three npm audit findings.
 - See [visual and provenance notes](docs/v10.1-colour-and-architecture.md).
 
+## [12.0.0] — 2027-01-02 (Ultimate Campus Experience — Authorized Unified World & Living Campus)
+- **Authorized Unified `campus.glb` Integration (`src/scene/authorizedWorld.ts`, `authorizedCoord.ts`):** Integrated Draco-compressed `campus.glb` (`2.5 MB`, `354,543` tris, `129` named nodes including AB-1–AB-4, Central Library, ASB, CIR, Auditorium, Main Gate, Kashyapa/Gargi/Maitheyi/Bhrigu/Yagnavalkya/Vasishta hostels, Pool, Courts, Real Elevation) with local offline `DRACOLoader` WASM decoder (`public/draco/`). Exact WGS84 offset (`+98.0 m E, +99.8 m S`) & `getGroundHeight` raycaster unify Aerial, Walk, Drive, Routes, Labels, Picking, and XR.
+- **Massive Performance Jump:** Desktop draw calls **440 → 240 (−45.5%)**, triangles **1.29M → 481K (−62.8%)**; Mobile draw calls **249 → 128 (−48.6%)**, triangles **789K → 429K (−45.6%)**.
+- **Living Campus, Eco Layer & Spatial Ambience (`src/scene/livingCampus.ts`, `src/audio/ambience.ts`):** `8,395` real mapped trees/palms w/ wind sway, `289` emissive streetlights, terrain-snapped fictional pedestrians (backpacks, out-of-sync stride) & vehicles (Indian left-hand lane, eco electric shuttles, night headlights) with exact quality budgets (`LOW 20/10`, `MEDIUM 60/25`, `HIGH 120/50`, `ULTRA 200/80`), curve-aligned outside passenger train, Eco Campus Layer toggle, Daily Activity Presets (`morning/afternoon/evening/night`), and procedural Web Audio spatial ambience.
+- **Walk-Mode Label Sizing:** Clamped close-up 3D sprite labels (`5–22 m` scaled by distance) so they stay crisp at street level.
+- **Docs & Cache:** Added [docs/v12-visual-quality-report.md](docs/v12-visual-quality-report.md), [docs/v12-performance-report.md](docs/v12-performance-report.md), [docs/v12-final-verification.md](docs/v12-final-verification.md); bumped `package.json` → `12.0.0`, `public/sw.js` → `amritaverse-v12.0.0`.
+
 ## [11.0.0] — 2027-01-02 (Immersive Campus Experience)
 - **AB-1 6-Wing Terracotta Roofs (`pipeline/build_v11_campus.py` → `ab1-wing-roofs.glb`, `58.2 KB`, `594` tris):** Overhanging Mangalore terracotta clay-tile pitched roofs across AB-1's radiating star wings, white fascia eaves, ridge caps, brass finials, and rooftop solar strips seated cleanly atop `ab1-complete.glb` (`Y = 16.42 m`) while clearing the flagship Saraswati portico.
 - **Vasishta Bhavanam Roof Upgrade (`vasishta-roof.glb`):** Snug overhanging terracotta hipped roof + raised ridge clerestory monitor replacing the flat grey slab on `way/380829425`.

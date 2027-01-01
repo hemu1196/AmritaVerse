@@ -1,4 +1,4 @@
-> **v11.0 — Immersive Campus:** Overhanging Mangalore terracotta roofs across all 6 radiating wings of AB-1 (`ab1-wing-roofs.glb`), snug Vasishta Bhavanam terracotta hipped roof (`vasishta-roof.glb`), interactive WebXR AR/VR controls, local exploration progress tracker, full 3-theme parity (**Midnight Blue / Jade Explorer / Violet Horizon**), **161/161 tests**, **0 vulnerabilities**. See [visual gap analysis](docs/v11-visual-gap-analysis.md) and [architecture & performance report](docs/v11-architecture-and-performance.md).
+> **v12.0 — Ultimate Campus Experience:** Unified Draco-compressed `campus.glb` (`2.5 MB`, `129` named nodes including **AB-4**, real Open-Meteo elevation), **`8,395` real instanced trees**, **`289` glowing streetlights**, Living Campus agents & Eco Layer, procedural Web Audio spatial ambience, **−45.5% desktop / −48.6% mobile draw calls** (`240` / `128`), **168/168 tests**, **0 vulnerabilities**. See [visual quality report](docs/v12-visual-quality-report.md) and [performance report](docs/v12-performance-report.md).
 
 # AmritaVerse
 

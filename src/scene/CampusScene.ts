@@ -1,5 +1,7 @@
 import { campusOverview } from './overview';
 import { createTabletop, clampTabletopScale, stepLandmarkIndex, VR_LANDMARKS, wrapYawDeg } from './immersive';
+import { loadAuthorizedWorld, type AuthorizedWorldHandle } from './authorizedWorld';
+import type { LivingConfig } from './livingCampus';
 import type { ImmersiveMode } from './xrCapabilities';
 import * as THREE from 'three';
 import { PLACES, type Place } from '../data/places';
@@ -181,6 +183,11 @@ export class CampusScene {
 
   private selectable = new Map<THREE.Object3D, string>();
   private world = new THREE.Group();
+  private authorized: AuthorizedWorldHandle | null = null;
+  private labelOverlay = new THREE.Group();
+  private trainEnabled = true;
+  private windEnabled = true;
+  private ecoVisible = false;
   private fallbackFoothills = new THREE.Group();
   private isSmall = false;
   private osm: OsmData | null = null;
@@ -1066,6 +1073,29 @@ export class CampusScene {
     this.world.add(this.structureLayer.group);
     // Optional progressive GLB override hook (pipeline/ -> public/models/manifest.json)
     void loadEnabledGlbModels(this.world);
+    // Authorized unified campus.glb (Draco-compressed real elevation + 8,395 trees + 289 lamps + walk_graph)
+    if (!this.authorized) {
+      this.scene.add(this.labelOverlay);
+      void loadAuthorizedWorld(this.quality, data.railways).then((handle) => {
+        if (!handle || this.disposed) {
+          handle?.dispose();
+          return;
+        }
+        this.authorized = handle;
+        this.scene.add(handle.group);
+        // Hide fallback procedural campus cleanly — zero duplicate buildings/roads/trees!
+        this.world.visible = false;
+        // Move OSM labels onto overlay snapped to real undulating terrain heights
+        this.labelOverlay.clear();
+        for (const l of this.osmLabels) {
+          const gy = handle.getGroundHeight(l.x, l.z);
+          l.sprite.position.set(l.x, gy + 24, l.z);
+          this.labelOverlay.add(l.sprite);
+        }
+        handle.setEcoVisible(this.ecoVisible);
+        handle.setQuality(this.quality);
+      });
+    }
     this.rebuildLife();
     this.applyLayerToggles();
     this.osmBuildingMesh = built.buildingMesh;
@@ -1143,6 +1173,7 @@ export class CampusScene {
   setQuality(tier: QualityTier) {
     this.quality = tier;
     this.qualityController = createQualityController(tier);
+    this.authorized?.setQuality(tier);
     const dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(
       tier === 'low' ? 1
@@ -1240,7 +1271,7 @@ export class CampusScene {
     );
     ring.rotation.x = -Math.PI / 2;
     ring.scale.set(r, r, 1);
-    ring.position.set(x, 0.22, z);
+    ring.position.set(x, this.getGroundHeight(x, z) + 0.35, z);
     this.highlight = ring;
     this.scene.add(ring);
   }
@@ -1290,7 +1321,7 @@ export class CampusScene {
     ring.rotation.x = -Math.PI / 2;
     const r = Math.max(place.footprint.width, place.footprint.depth) / 2 + 7;
     ring.scale.set(r, r, 1);
-    ring.position.set(place.position[0], 0.16, place.position[1]);
+    ring.position.set(place.position[0], this.getGroundHeight(place.position[0], place.position[1]) + 0.35, place.position[1]);
     this.highlight = ring;
     this.scene.add(ring);
   }
@@ -1304,7 +1335,7 @@ export class CampusScene {
     }
     if (!points || points.length < 2) return;
     const group = new THREE.Group();
-    const curvePoints = points.map(([x, z]) => new THREE.Vector3(x, 0.55, z));
+    const curvePoints = points.map(([x, z]) => new THREE.Vector3(x, this.getGroundHeight(x, z) + 0.7, z));
     this.routeCurve = new THREE.CatmullRomCurve3(curvePoints, false, 'catmullrom', 0.08);
     const tube = new THREE.Mesh(
       new THREE.TubeGeometry(this.routeCurve, Math.max(24, points.length * 10), 0.55, 8),
@@ -1465,14 +1496,41 @@ export class CampusScene {
     if (!this.xrRig) return null;
     this.xrLandmarkIdx = stepLandmarkIndex(this.xrLandmarkIdx, delta);
     const lm = VR_LANDMARKS[this.xrLandmarkIdx];
-    this.xrRig.position.set(lm.x, 0, lm.z);
+    this.xrRig.position.set(lm.x, this.getGroundHeight(lm.x, lm.z), lm.z);
     return lm.label;
   }
 
   async exitImmersive(): Promise<void> { await this.xrSession?.end(); }
 
+  getGroundHeight(x: number, z: number): number {
+    return this.authorized ? this.authorized.getGroundHeight(x, z) : 0;
+  }
+
+  isAuthorizedLoaded(): boolean { return this.authorized !== null; }
+
+  setLivingConfig(cfg: Partial<LivingConfig>): void {
+    this.authorized?.setLivingConfig(cfg);
+    if (typeof cfg.windEnabled === 'boolean') this.windEnabled = cfg.windEnabled;
+  }
+
+  setEcoVisible(visible: boolean): void {
+    this.ecoVisible = visible;
+    this.authorized?.setEcoVisible(visible);
+  }
+
+  setTrainEnabled(enabled: boolean): void { this.trainEnabled = enabled; }
+
+  setWindEnabled(enabled: boolean): void { this.windEnabled = enabled; }
+
+  getTrainDistanceToPlayer(): number {
+    const p = this.getPlayerPosition();
+    return this.authorized ? this.authorized.getTrainDistanceTo(p.x, p.z) : 300;
+  }
+
   dispose() {
     this.disposed = true;
+    this.authorized?.dispose();
+    this.authorized = null;
     void this.exitImmersive().catch(()=>{});
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resize);
@@ -1597,6 +1655,17 @@ export class CampusScene {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.activeCamera());
+    if (this.authorized) {
+      const hits = ray.intersectObject(this.authorized.group, true);
+      for (const hit of hits) {
+        const b = this.authorized.pickBuilding(hit.object);
+        if (b) {
+          this.callbacks.onSelectBuilding?.(b.id);
+          return;
+        }
+      }
+      return;
+    }
     if (this.osmBuildingMesh) {
       // All authored and fallback meshes are in the same world. Select the closest
       // visible hit; hidden procedural replacements must never intercept clicks.
@@ -1645,7 +1714,14 @@ export class CampusScene {
     else this.updateAerial(dt);
 
     this.heroLayer?.update(dt, t);
-    if (this.sim && this.lifeLayer && this.layerToggles.life) {
+    if (this.authorized) {
+      this.authorized.update(dt, t, {
+        night: this.environment === 'night' || this.environment === 'sunset',
+        wind: this.windEnabled,
+        rain: this.environment === 'rain',
+        trainOn: this.trainEnabled,
+      });
+    } else if (this.sim && this.lifeLayer && this.layerToggles.life) {
       this.sim.step(dt);
       this.lifeLayer.sync(this.sim, dt, t);
     }
@@ -1684,7 +1760,12 @@ export class CampusScene {
         const limit = l.priority >= 3 ? 1500 : l.priority === 2 ? 750 : 420;
         const visible = d < limit && shown < 42;
         l.sprite.visible = visible;
-        if (visible) shown++;
+        if (visible) {
+          // Keep close-up Walk-mode labels compact instead of giant billboards
+          const s = this.mode === 'walk' ? THREE.MathUtils.clamp(d * 0.14, 5, 22) : 34;
+          l.sprite.scale.set(s, s * (7.4 / 34), 1);
+          shown++;
+        }
       }
     }
 
@@ -1714,6 +1795,7 @@ export class CampusScene {
       geometries: this.renderer.info.memory.geometries,
       textures: this.renderer.info.memory.textures,
       fps: this.fps,
+      authorizedLoaded: this.authorized !== null,
       structure: this.structureLayer?.stats ?? null,
     };
   };
@@ -1800,7 +1882,9 @@ export class CampusScene {
       this.carPos.x = resolved.x;
       this.carPos.z = resolved.z;
     }
-    this.player.set(this.carPos.x, EYE_HEIGHT, this.carPos.z);
+    const gy = this.getGroundHeight(this.carPos.x, this.carPos.z);
+    this.carPos.y = gy;
+    this.player.set(this.carPos.x, gy + EYE_HEIGHT, this.carPos.z);
     this.syncCarMesh();
     // Chase camera eases behind the car; drag offsets it.
     let diff = this.carHeading - this.driveCamYaw;
@@ -1810,11 +1894,11 @@ export class CampusScene {
     const back = 13 + Math.abs(this.carSpeed) * 0.35;
     const desired = new THREE.Vector3(
       this.carPos.x + Math.sin(this.driveCamYaw) * back,
-      6.5 + Math.abs(this.carSpeed) * 0.12,
+      gy + 6.5 + Math.abs(this.carSpeed) * 0.12,
       this.carPos.z + Math.cos(this.driveCamYaw) * back,
     );
     this.camera.position.lerp(desired, Math.min(1, dt * 5));
-    this.camera.lookAt(this.carPos.x + fx * 8, 1.6, this.carPos.z + fz * 8);
+    this.camera.lookAt(this.carPos.x + fx * 8, gy + 1.6, this.carPos.z + fz * 8);
   }
 
   private updateWalk(dt: number) {
@@ -1853,14 +1937,17 @@ export class CampusScene {
     this.player.x = resolved.x;
     this.player.z = resolved.z;
 
-    if (!this.grounded || this.player.y > EYE_HEIGHT) {
+    const floorY = this.getGroundHeight(this.player.x, this.player.z) + EYE_HEIGHT;
+    if (!this.grounded || this.player.y > floorY) {
       this.velocityY += GRAVITY * dt;
       this.player.y += this.velocityY * dt;
-      if (this.player.y <= EYE_HEIGHT) {
-        this.player.y = EYE_HEIGHT;
+      if (this.player.y <= floorY) {
+        this.player.y = floorY;
         this.velocityY = 0;
         this.grounded = true;
       }
+    } else {
+      this.player.y = floorY;
     }
     this.camera.position.copy(this.player);
     this.camera.rotation.order = 'YXZ';
