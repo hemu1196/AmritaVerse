@@ -1,6 +1,7 @@
 ## 10.1.0 — Chromatic Campus
 
 - Original recessed residence geometry, semantic category colours, three saved dashboard accents, mapped railway in 2D, and improved overview framing.
+- Integrated PR #13 UI clearance fixes and XR capability tests; updated the development test runner to resolve all three npm audit findings.
 - See [visual and provenance notes](docs/v10.1-colour-and-architecture.md).
 
 ## [9.2.0] — 2027-01-01 (Campus Reality — Complete Signature Landmarks)

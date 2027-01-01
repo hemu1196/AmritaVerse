@@ -16,6 +16,7 @@ Usage:
   npm run build && python3 scripts/verify-e2e.py
 """
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -66,7 +67,7 @@ def main() -> None:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(
-                executable_path="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                executable_path=os.getenv("AV_CHROME_EXECUTABLE", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
                 headless=True,
                 args=[
                     "--use-gl=angle", "--use-angle=swiftshader",
