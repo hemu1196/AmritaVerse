@@ -3,8 +3,8 @@ import { THEMED_TOURS, encyclopediaFor } from './themed';
 import { accessibilityCost, buildRoadGraph, routeOnRoads, type OsmRoad } from '../gis/osm';
 
 describe('themed tours + encyclopedia', () => {
-  it('ships first-day, parents, sports and food tours with stops', () => {
-    expect(THEMED_TOURS.map((t) => t.id)).toEqual(['first-day', 'parents', 'sports', 'food']);
+  it('ships first-day, parents, sports, cultural and food tours with stops', () => {
+    expect(THEMED_TOURS.map((t) => t.id)).toEqual(['first-day', 'parents', 'sports', 'cultural', 'food']);
     for (const tour of THEMED_TOURS) expect(tour.stops.length).toBeGreaterThanOrEqual(3);
   });
   it('encyclopedia uses tagged floors, labels estimates, never invents interiors', () => {

@@ -8,6 +8,7 @@ All live 3D assets in AmritaVerse v8.0 are **100% original code and generated bi
 
 | Asset ID | File | Size | Verts | Tris | Generation Method | Geo Accuracy | Appearance Confidence | License |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |
+| `academic/ab1-flagship` | `public/models/academic/ab1-flagship.glb` | `239.6 KB` | `8,358` | `2,786` | `pipeline/build_v9_assets.py` (terracotta + `AMRITA` fascia PNGs) | Real OSM AB-1 anchor (`userData.anchor`) | Photo-referenced approx. | Original MIT |
 | `academic/library-crown` | `public/models/academic/central-library-crown.glb` | `251.0 KB` | `8,700` | `2,900` | `pipeline/build_v8_assets.py` (embedded copper patina PNG) | Real OSM anchor (`userData.anchor`) | Approximate civic dome | Original MIT |
 | `academic/auditorium-vault` | `public/models/academic/auditorium-vault.glb` | `150.9 KB` | `5,388` | `1,796` | `pipeline/build_v8_assets.py` (metal + terracotta PNGs) | Real OSM anchor (`userData.anchor`) | Approximate barrel vault | Original MIT |
 | `academic/cir-atrium` | `public/models/academic/cir-atrium.glb` | `32.1 KB` | `1,062` | `354` | `pipeline/build_v8_assets.py` | Real OSM anchor (`userData.anchor`) | Approximate glazed atrium | Original MIT |

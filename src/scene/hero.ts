@@ -717,11 +717,13 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
     hero.add(polyGroup);
 
     // 2. Iconic SOUTH-facing white central gabled entrance block + portico
-    // Positioned cleanly on the south-facing centre wing pointing straight at Saraswati Statue
+    // Named 'procedural-ab1-portico' so glbLoader.ts seamlessly swaps in ab1-flagship.glb!
     const model = new THREE.Group();
+    model.name = 'procedural-ab1-portico';
     model.position.set(portOriginX, 0, portOriginZ);
     model.rotation.y = frontAz;
     model.userData.buildingId = ab1.id;
+    model.userData.anchor = { x: portOriginX, y: 0, z: portOriginZ, rotY: frontAz };
     const frontZ = centreD * 0.5;
     const W = centreW * 2.8;
 
@@ -1406,6 +1408,44 @@ export function buildHeroLayer(data: OsmData): HeroLayer {
         trainRoot.position.x = x0 - 80 + ((t * 17) % span);
       });
     }
+  }
+
+  // ---------- Soaring ambient campus birds (1 InstancedMesh draw call, circling foothills)
+  {
+    const birdCount = 16;
+    const wingGeo = new THREE.ConeGeometry(0.9, 2.2, 3);
+    wingGeo.rotateX(Math.PI / 2);
+    wingGeo.scale(2.8, 0.14, 0.7);
+    const birdMesh = new THREE.InstancedMesh(
+      wingGeo,
+      new THREE.MeshBasicMaterial({ color: '#1f2937', side: THREE.DoubleSide }),
+      birdCount,
+    );
+    const bm = new THREE.Matrix4();
+    const bq = new THREE.Quaternion();
+    const be = new THREE.Euler();
+    const bs = new THREE.Vector3();
+    const bp = new THREE.Vector3();
+    life.add(birdMesh);
+    updaters.push((_dt, t) => {
+      for (let i = 0; i < birdCount; i++) {
+        const flock = i < 9 ? 0 : 1;
+        const ang = t * (0.14 + (i % 5) * 0.015) + i * 0.68;
+        const rad = (flock === 0 ? 140 : 210) + (i % 4) * 28;
+        const cx = flock === 0 ? -40 : 220;
+        const cz = flock === 0 ? -90 : 240;
+        const x = cx + Math.cos(ang) * rad;
+        const z = cz + Math.sin(ang) * rad;
+        const y = (flock === 0 ? 64 : 78) + Math.sin(t * 0.7 + i) * 5.5;
+        bp.set(x, y, z);
+        be.set(Math.sin(t * 5.2 + i * 1.4) * 0.22, -ang, Math.cos(t * 5.2 + i * 1.4) * 0.18);
+        bq.setFromEuler(be);
+        bs.set(1, 0.65 + Math.abs(Math.sin(t * 4.5 + i)) * 0.7, 1);
+        bm.compose(bp, bq, bs);
+        birdMesh.setMatrixAt(i, bm);
+      }
+      birdMesh.instanceMatrix.needsUpdate = true;
+    });
   }
 
   return {

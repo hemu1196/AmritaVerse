@@ -59,13 +59,14 @@ export async function loadEnabledGlbModels(
           if (entry.rotationY) gltf.scene.rotation.y = entry.rotationY;
         }
         gltf.scene.name = `glb-${entry.id}`;
-        gltf.scene.userData.buildingId = entry.id;
+        const pickedId = (old?.userData?.buildingId as string | undefined) ?? entry.id;
+        gltf.scene.userData.buildingId = pickedId;
         gltf.scene.traverse((child) => {
           const mesh = child as THREE.Mesh;
           if (mesh.isMesh) {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
-            mesh.userData.buildingId = entry.id;
+            mesh.userData.buildingId = pickedId;
           }
         });
         parent.add(gltf.scene);

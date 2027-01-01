@@ -54,6 +54,20 @@ export const THEMED_TOURS: ThemedTour[] = [
     ],
   },
   {
+    id: 'cultural',
+    title: 'Cultural & heritage tour',
+    audience: 'Visitors and culture enthusiasts',
+    stops: [
+      { match: /saraswati/i, narration: 'Saraswati Statue on a lotus pedestal in the circular fountain court before Academic Block I.' },
+      { match: /academic block (1|i)\b/i, narration: 'Academic Block I — traditional Mangalore terracotta roof, classical colonnade, and white gabled portico.' },
+      { match: /nataraj/i, narration: 'Natarajar sculpture in the landscaped garden beside Academic Block II.' },
+      { match: /arjuna/i, narration: 'Arjuna Statue landmark along the central campus walkway.' },
+      { match: /library/i, narration: 'Central Library crowned with its ribbed copper dome and glazed clerestory drum.' },
+      { match: /shrine|temple/i, category: 'worship', narration: 'Campus shrine with stepped South-Indian vimana roofline.' },
+      { match: /amriteshwari|auditorium/i, category: 'hall', narration: 'Major auditorium halls hosting lectures, convocations and cultural celebrations.' },
+    ],
+  },
+  {
     id: 'food',
     title: 'Food tour',
     audience: 'Hungry explorers',

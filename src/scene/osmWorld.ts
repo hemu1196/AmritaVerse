@@ -505,6 +505,40 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   })));
 
+  // ---- Subtle yellow/black painted speed-breaker humps (1 InstancedMesh draw call)
+  {
+    const humpMats: THREE.Matrix4[] = [];
+    const hm = new THREE.Matrix4();
+    const hq = new THREE.Quaternion();
+    const he = new THREE.Euler();
+    const ab1Node = data.buildings.find((bb) => isAcademicBlockOne(bb.name));
+    for (const road of data.roads) {
+      if (!road.drivable || road.width < 5.5) continue;
+      for (let i = 0; i < road.points.length - 1 && humpMats.length < 18; i++) {
+        const a = road.points[i], b = road.points[i + 1];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 22) continue;
+        const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+        const nearCross = Math.hypot(mx - 42.9, mz - 512.3) < 42 && Math.hypot(mx - 42.9, mz - 512.3) > 14;
+        const nearAb1 = ab1Node && Math.hypot(mx - ab1Node.centroid.x, mz - ab1Node.centroid.z) < 115 && Math.hypot(mx - ab1Node.centroid.x, mz - ab1Node.centroid.z) > 48;
+        if (!nearCross && !nearAb1) continue;
+        he.set(0, Math.atan2(b.x - a.x, b.z - a.z), 0);
+        hq.setFromEuler(he);
+        hm.compose(new THREE.Vector3(mx, 0.16, mz), hq, new THREE.Vector3(road.width * 0.88, 0.11, 0.85));
+        humpMats.push(hm.clone());
+      }
+    }
+    if (humpMats.length) {
+      const humps = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.72 }),
+        humpMats.length,
+      );
+      humpMats.forEach((mm, idx) => humps.setMatrixAt(idx, mm));
+      group.add(humps);
+    }
+  }
+
   // ---- buildings: extruded real footprints, one merged mesh, WITH REAL OPEN COURTYARDS
   // punched into large square/rectangular hostel envelopes (no fake rooftop lawns!).
   const batch = new GeometryBatch();
