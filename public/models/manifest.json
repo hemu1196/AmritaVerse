@@ -1,11 +1,363 @@
 {
-  "version": "9.0.0",
+  "version": "9.1.0",
   "models": [
     {
-      "id": "academic/ab1-flagship",
-      "name": "Academic Block I — Flagship Portico, Glazed Elevation & Terracotta Roof",
-      "file": "models/academic/ab1-flagship.glb",
+      "id": "academic/ab1-complete",
+      "name": "Academic Block 1 - School of Engineering \u2014 full exterior",
+      "file": "models/academic/ab1-complete.glb",
       "enabled": true,
+      "buildingId": "way/380925364",
+      "replacesNames": [
+        "procedural-ab1-wings",
+        "procedural-ab1-portico"
+      ],
+      "centerLocal": {
+        "x": 338.1084614663903,
+        "z": 344.5731655722291
+      },
+      "footprint": [
+        [
+          273.0346538341162,
+          362.4514835293999
+        ],
+        [
+          272.44504048835483,
+          347.807091462562
+        ],
+        [
+          295.8767115731051,
+          345.460875269672
+        ],
+        [
+          315.7925401179446,
+          320.8645235219738
+        ],
+        [
+          305.8346258455249,
+          312.06899267542747
+        ],
+        [
+          315.20292677218316,
+          299.77081680167714
+        ],
+        [
+          334.5400607378142,
+          317.9289734038723
+        ],
+        [
+          353.2766625926824,
+          296.8463861915314
+        ],
+        [
+          364.41380355507334,
+          305.6307975299245
+        ],
+        [
+          355.62419720762347,
+          316.76142506140513
+        ],
+        [
+          381.9820974849717,
+          337.8440122735485
+        ],
+        [
+          402.4766206105712,
+          335.4977960806584
+        ],
+        [
+          404.23454187975085,
+          349.5639737302406
+        ],
+        [
+          381.3924841407619,
+          352.4884043403864
+        ],
+        [
+          363.23457686510216,
+          374.74965940315025
+        ],
+        [
+          354.45588928265363,
+          368.3003447496914
+        ],
+        [
+          355.034583861862,
+          374.1603254779388
+        ],
+        [
+          348.0138175501449,
+          374.74965940315025
+        ],
+        [
+          349.1821254735631,
+          386.45850135168905
+        ],
+        [
+          333.36083404784296,
+          387.6371692023095
+        ],
+        [
+          332.1925261228731,
+          375.91720774561736
+        ],
+        [
+          326.3400677361258,
+          377.08475608808453
+        ],
+        [
+          326.3400677361258,
+          370.6465609425815
+        ],
+        [
+          320.4766905812737,
+          379.43097228097463
+        ],
+        [
+          295.8767115731051,
+          359.5159334111009
+        ]
+      ],
+      "heightM": 24.137,
+      "bytes": 1212768,
+      "vertices": 34172,
+      "triangles": 15670,
+      "status": "Live original exterior; OSM footprint, estimated elevations and facade detail, not surveyed",
+      "license": "Original AmritaVerse asset (MIT); OpenStreetMap contributors (ODbL) footprint",
+      "source": "Bundled OSM campus-metrics.geojson and existing AmritaVerse AB1 photo-reference portico"
+    },
+    {
+      "id": "academic/ab2-complete",
+      "name": "Academic Block 2 \u2014 full exterior",
+      "file": "models/academic/ab2-complete.glb",
+      "enabled": true,
+      "buildingId": "way/380702789",
+      "replacesNames": [
+        "building-shell-way/380702789",
+        "building-details-way/380702789"
+      ],
+      "centerLocal": {
+        "x": -139.19874339855366,
+        "z": -63.20019830960622
+      },
+      "footprint": [
+        [
+          -194.74710412561575,
+          -3.291374374859078
+        ],
+        [
+          -156.08375496090673,
+          -7.6835800440556135
+        ],
+        [
+          -155.4941416151453,
+          -1.5344921071804636
+        ],
+        [
+          -151.39960449602597,
+          -2.412933241019771
+        ],
+        [
+          -150.23129657260773,
+          9.295908707519066
+        ],
+        [
+          -133.83131056612757,
+          7.249919231410131
+        ],
+        [
+          -134.99961849109744,
+          -3.591601091442697
+        ],
+        [
+          -131.18896927908162,
+          -4.470042225282005
+        ],
+        [
+          -132.07338929694797,
+          -9.740689028317847
+        ],
+        [
+          -98.68380393977786,
+          -14.722228622923367
+        ],
+        [
+          -100.44172521050913,
+          -31.412610165870205
+        ],
+        [
+          -116.24117910467484,
+          -29.24430610126014
+        ],
+        [
+          -134.70481181899254,
+          -26.720177780090054
+        ],
+        [
+          -135.87311974241075,
+          -35.5157086264389
+        ],
+        [
+          -101.31522646182246,
+          -40.48612871289112
+        ],
+        [
+          -105.42068234594316,
+          -78.55932418496
+        ],
+        [
+          -148.17856862977152,
+          -73.87801130713562
+        ],
+        [
+          -149.93648989895118,
+          -94.960598519279
+        ],
+        [
+          -108.64171821219757,
+          -99.64191139710336
+        ],
+        [
+          -111.86275408000363,
+          -137.13689245191657
+        ],
+        [
+          -35.42047576690025,
+          -149.14596111723654
+        ],
+        [
+          -37.76801038184132,
+          -163.4901264672933
+        ],
+        [
+          -68.5152544504138,
+          -158.80881358946894
+        ],
+        [
+          -69.39967446828012,
+          -166.12544986881124
+        ],
+        [
+          -78.17836205072862,
+          -164.3685676011326
+        ],
+        [
+          -77.30486079786365,
+          -156.17349018795102
+        ],
+        [
+          -109.81002613716743,
+          -151.19195059334547
+        ],
+        [
+          -108.93652488585411,
+          -143.28598038879173
+        ],
+        [
+          -119.18924583037872,
+          -141.81820532974095
+        ],
+        [
+          -115.95729119757132,
+          -113.99719625531343
+        ],
+        [
+          -165.45205588756502,
+          -107.84810831843828
+        ],
+        [
+          -161.9471321142071,
+          -73.28867738192416
+        ],
+        [
+          -200.59956251391475,
+          -68.8964717125301
+        ],
+        [
+          -199.13644791684004,
+          -52.82878261885957
+        ],
+        [
+          -198.95082890095534,
+          -50.7271956023792
+        ],
+        [
+          -198.75429111851764,
+          -48.46993547372788
+        ],
+        [
+          -197.67333331976525,
+          -36.09392304369459
+        ]
+      ],
+      "heightM": 16.93,
+      "bytes": 1761132,
+      "vertices": 50405,
+      "triangles": 25185,
+      "status": "Live original exterior; OSM footprint, estimated elevations and facade detail, not surveyed",
+      "license": "Original AmritaVerse asset (MIT); OpenStreetMap contributors (ODbL) footprint",
+      "source": "Bundled OSM campus-metrics.geojson; illustrative exterior"
+    },
+    {
+      "id": "academic/ab3-complete",
+      "name": "Academic Block 3 - International school of Law \u2014 full exterior",
+      "file": "models/academic/ab3-complete.glb",
+      "enabled": true,
+      "buildingId": "way/380829415",
+      "replacesNames": [
+        "building-shell-way/380829415",
+        "building-details-way/380829415"
+      ],
+      "centerLocal": {
+        "x": -237.86952776064115,
+        "z": -291.38671774639676
+      },
+      "footprint": [
+        [
+          -299.97124869067284,
+          -317.8844953714567
+        ],
+        [
+          -246.08714020945496,
+          -320.8200454897557
+        ],
+        [
+          -244.3292189402753,
+          -289.77437908840125
+        ],
+        [
+          -232.02377005291447,
+          -290.35259350565696
+        ],
+        [
+          -232.6133833986759,
+          -320.2307115645442
+        ],
+        [
+          -179.3079694966664,
+          -324.3338100251129
+        ],
+        [
+          -175.21343237909866,
+          -266.3455756833678
+        ],
+        [
+          -297.63463284228476,
+          -261.07492888013445
+        ]
+      ],
+      "heightM": 16.93,
+      "bytes": 909048,
+      "vertices": 25874,
+      "triangles": 12934,
+      "status": "Live original exterior; OSM footprint, estimated elevations and facade detail, not surveyed",
+      "license": "Original AmritaVerse asset (MIT); OpenStreetMap contributors (ODbL) footprint",
+      "source": "Bundled OSM campus-metrics.geojson; illustrative exterior"
+    },
+    {
+      "id": "academic/ab1-flagship",
+      "name": "Academic Block I \u2014 Flagship Portico, Glazed Elevation & Terracotta Roof",
+      "file": "models/academic/ab1-flagship.glb",
+      "enabled": false,
       "replacesName": "procedural-ab1-portico",
       "centerLocal": {
         "x": 338.43,
@@ -16,7 +368,7 @@
       "bytes": 239608,
       "vertices": 8358,
       "triangles": 2786,
-      "status": "live-integrated (replaces procedural-ab1-portico; embedded terracotta + AMRITA fascia PNGs)",
+      "status": "Staged source portico included in full AB1 GLB",
       "license": "Original AmritaVerse asset (MIT)"
     },
     {

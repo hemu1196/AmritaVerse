@@ -1,3 +1,5 @@
+> v9.1 update: Blender 4.3.2 is available in the review workspace. Use `blender -b --python pipeline/build_v91_architecture.py` for the three full exteriors; optional `AMRITAVERSE_BLEND_DIR` saves editable source models. MacBook installation is not independently confirmed.
+
 # Blender 4.x Architectural Modeling Setup
 
 Blender is **not currently installed** in this development environment (`blender not found`). AmritaVerse therefore uses a **two-track hybrid pipeline**:

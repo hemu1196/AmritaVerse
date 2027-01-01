@@ -1,3 +1,4 @@
+import { FULL_EXTERIOR_IDS } from './fullArchitecture';
 /**
  * Polygon-faithful structural reconstruction layer (AmritaVerse 4.0):
  * reusable procedural architectural components instanced/merged directly
@@ -77,14 +78,21 @@ export function smoothRoadPoints(points: LocalPoint[], subdiv = 3): LocalPoint[]
       const t = s / steps;
       const t2 = t * t;
       const t3 = t2 * t;
-      out.push({
+      const candidate = {
         x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t +
           (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
           (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
         z: 0.5 * (2 * p1.z + (-p0.z + p2.z) * t +
           (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 +
           (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3),
-      });
+      };
+      // Constrain the cosmetic spline to its mapped segment. A long adjacent
+      // segment must not pull the pavement away from the navigation graph.
+      const linear = { x: p1.x + (p2.x - p1.x) * t, z: p1.z + (p2.z - p1.z) * t };
+      const dx = candidate.x - linear.x, dz = candidate.z - linear.z;
+      const drift = Math.hypot(dx, dz);
+      const gain = drift > 0.5 ? 0.5 / drift : 1;
+      out.push({ x: linear.x + dx * gain, z: linear.z + dz * gain });
     }
   }
   out[out.length - 1] = { ...points[points.length - 1] };
@@ -282,7 +290,7 @@ export interface StructureLayer {
   stats: { windows: number; columns: number; solarPanels: number; parapets: number; trees: number };
 }
 
-export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureLayer {
+export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: string): StructureLayer {
   const M = makeMaterials();
   const group = new THREE.Group();
   const detail = new THREE.Group();
@@ -343,7 +351,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     const s = Math.sin(rotY);
     addStaticBox(mat, w, h, d, ox + lx * c + lz * s, ly, oz - lx * s + lz * c, rotY, cast);
   };
-  const nonHero = data.buildings.filter((b) => !isAcademicBlockOne(b.name));
+  const nonHero = data.buildings.filter((b) => !isAcademicBlockOne(b.name) && (onlyId ? b.id === onlyId : !FULL_EXTERIOR_IDS.has(b.id)));
 
   for (const b of nonHero) {
     const kind = kindOf(b);
@@ -723,9 +731,20 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
     if (bucket.mats.length) makeInstanced(unitBoxGeo, mat, bucket.mats, bucket.cast);
   }
 
+  const fallbackStats: StructureLayer["stats"][] = [];
+  if (!onlyId) {
+    for (const b of data.buildings) {
+      if (!FULL_EXTERIOR_IDS.has(b.id)) continue;
+      const fallback = buildStructureLayer(data, isSmall, b.id);
+      fallback.group.name = `building-details-${b.id}`;
+      detail.add(fallback.group);
+      fallbackStats.push(fallback.stats);
+    }
+  }
+
   // ---- Generalized decorative campus perimeter wall (convex hull of real OSM features,
   // +36 m buffer, automatic openings wherever drivable roads cross — illustrative, non-security).
-  {
+  if (!onlyId) {
     const hullPts: LocalPoint[] = [];
     for (const b of data.buildings) {
       for (const p of b.polygon) hullPts.push(p);
@@ -819,6 +838,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean): StructureL
   stats.windows = winFrameMats.length;
   stats.columns = colMats.length;
   stats.solarPanels = solarMats.length;
+  for (const fallback of fallbackStats) for (const key of Object.keys(stats) as (keyof typeof stats)[]) stats[key] += fallback[key];
   void rand;
 
   let lastLod: LodLevel = 'near';

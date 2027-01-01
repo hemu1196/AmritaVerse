@@ -1463,25 +1463,29 @@ export class CampusScene {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.activeCamera());
-    if (this.heroLayer) {
-      const heroHits = ray.intersectObject(this.heroLayer.layers.hero, true);
-      for (const hit of heroHits) {
-        let obj: THREE.Object3D | null = hit.object;
-        while (obj && !obj.userData.buildingId) obj = obj.parent;
-        if (obj?.userData.buildingId) {
-          this.callbacks.onSelectBuilding?.(obj.userData.buildingId as string);
-          return;
-        }
-        break; // nearest hero object is scenery, not the AB I model
-      }
-    }
     if (this.osmBuildingMesh) {
-      const hits = ray.intersectObject(this.osmBuildingMesh, false);
-      if (hits.length && hits[0].faceIndex !== undefined && hits[0].faceIndex !== null) {
-        const face = hits[0].faceIndex;
-        const range = this.osmFaceRanges.find((r) => face >= r.startFace && face < r.endFace);
-        if (range) {
-          this.callbacks.onSelectBuilding?.(range.buildingId);
+      // All authored and fallback meshes are in the same world. Select the closest
+      // visible hit; hidden procedural replacements must never intercept clicks.
+      const candidates: THREE.Object3D[] = [this.osmBuildingMesh];
+      this.world.traverse((object) => {
+        if (object.userData.buildingId && !object.parent?.userData.buildingId) candidates.push(object);
+      });
+      for (const hit of ray.intersectObjects(candidates, true)) {
+        let object: THREE.Object3D | null = hit.object;
+        let visible = true;
+        let id: string | undefined;
+        while (object) {
+          visible = visible && object.visible;
+          id ??= object.userData.buildingId as string | undefined;
+          object = object.parent;
+        }
+        if (!visible) continue;
+        if (hit.object === this.osmBuildingMesh && hit.faceIndex != null) {
+          const face = hit.faceIndex;
+          id = this.osmFaceRanges.find((range) => face >= range.startFace && face < range.endFace)?.buildingId;
+        }
+        if (id && this.osm?.buildings.some((b) => b.id === id)) {
+          this.callbacks.onSelectBuilding?.(id);
           return;
         }
       }

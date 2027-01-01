@@ -5,6 +5,7 @@
  * high-detail polygon-faithful procedural architecture with zero runtime cost.
  */
 import * as THREE from 'three';
+import { footprintMatches } from './fullArchitecture';
 
 export interface GlbManifestEntry {
   id: string;
@@ -12,6 +13,9 @@ export interface GlbManifestEntry {
   file: string;
   enabled: boolean;
   replacesName?: string;
+  replacesNames?: string[];
+  buildingId?: string;
+  footprint?: number[][];
   centerLocal: { x: number; z: number };
   rotationY?: number;
   heightM: number;
@@ -40,6 +44,10 @@ export async function loadEnabledGlbModels(
     const loadedIds: string[] = [];
     for (const entry of enabled) {
       try {
+        const replacements = entry.replacesNames?.map((name) => parent.getObjectByName(name));
+        if (replacements?.some((object) => !object)) continue;
+        if (entry.footprint && (!replacements?.[0]?.userData.footprint ||
+          !footprintMatches(entry.footprint, replacements[0].userData.footprint))) continue;
         const gltf = await loader.loadAsync(entry.file);
         const old = entry.replacesName ? parent.getObjectByName(entry.replacesName) : undefined;
         const anchor = old?.userData?.anchor as
@@ -59,7 +67,7 @@ export async function loadEnabledGlbModels(
           if (entry.rotationY) gltf.scene.rotation.y = entry.rotationY;
         }
         gltf.scene.name = `glb-${entry.id}`;
-        const pickedId = (old?.userData?.buildingId as string | undefined) ?? entry.id;
+        const pickedId = entry.buildingId ?? (old?.userData?.buildingId as string | undefined) ?? entry.id;
         gltf.scene.userData.buildingId = pickedId;
         gltf.scene.traverse((child) => {
           const mesh = child as THREE.Mesh;
@@ -72,6 +80,7 @@ export async function loadEnabledGlbModels(
         parent.add(gltf.scene);
         // Hide matching procedural fallback cleanly so ZERO duplicate geometry exists!
         if (old) old.visible = false;
+        for (const replacement of replacements ?? []) if (replacement) replacement.visible = false;
         loadedIds.push(entry.id);
       } catch {
         // Keep procedural fallback visible if an optional GLB fails to load.

@@ -1,3 +1,4 @@
+import { FULL_EXTERIOR_IDS } from './fullArchitecture';
 /**
  * Builds the REAL campus world from OpenStreetMap geometry (see src/gis/osm.ts).
  * Performance strategy: all buildings merge into ONE mesh (vertex colours +
@@ -541,8 +542,9 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
 
   // ---- buildings: extruded real footprints, one merged mesh, WITH REAL OPEN COURTYARDS
   // punched into large square/rectangular hostel envelopes (no fake rooftop lawns!).
-  const batch = new GeometryBatch();
-  const roofBatch = new GeometryBatch();
+  const sharedBatch = new GeometryBatch();
+  const sharedRoofBatch = new GeometryBatch();
+  const specialShells: { building: OsmData["buildings"][number]; batch: GeometryBatch; roof: GeometryBatch }[] = [];
   const terraRoofBatch = new GeometryBatch();
   const courtFloorBatch = new GeometryBatch();
   const courtPathBatch = new GeometryBatch();
@@ -550,6 +552,10 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
   for (const building of data.buildings) {
     // AB I gets the hero model (src/scene/hero.ts) on its real footprint.
     if (isAcademicBlockOne(building.name)) continue;
+    const special = FULL_EXTERIOR_IDS.has(building.id);
+    const batch = special ? new GeometryBatch() : sharedBatch;
+    const roofBatch = special ? new GeometryBatch() : sharedRoofBatch;
+    if (special) specialShells.push({ building, batch, roof: roofBatch });
     const startFace = batch.faceCount;
     // R05 variation: deterministic per-building tint so blocks aren't clones.
     const tintHash = [...building.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -643,20 +649,31 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
         }
       }
     }
-    faceRanges.push({ startFace, endFace: batch.faceCount, buildingId: building.id });
+    if (!special) faceRanges.push({ startFace, endFace: batch.faceCount, buildingId: building.id });
   }
   const facadeMat = new THREE.MeshStandardMaterial({
     map: facadeTexture(), vertexColors: true, roughness: 0.88, side: THREE.DoubleSide,
   });
   facadeMat.name = 'facade-windows';
-  const buildingMesh = batch.build(facadeMat);
+  const buildingMesh = sharedBatch.build(facadeMat);
   buildingMesh.castShadow = true;
   group.add(buildingMesh);
-  const roofMesh = roofBatch.build(new THREE.MeshStandardMaterial({
+  const roofMesh = sharedRoofBatch.build(new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.9, side: THREE.DoubleSide,
   }));
   roofMesh.castShadow = true;
   group.add(roofMesh);
+  for (const { building, batch, roof } of specialShells) {
+    const shell = new THREE.Group();
+    shell.name = `building-shell-${building.id}`;
+    shell.userData.buildingId = building.id;
+    shell.userData.footprint = building.polygon;
+    for (const mesh of [batch.build(facadeMat), roof.build(roofMesh.material as THREE.Material)]) {
+      mesh.castShadow = true;
+      shell.add(mesh);
+    }
+    group.add(shell);
+  }
   if (terraRoofBatch.positions.length) {
     const tRoof = terraRoofBatch.build(new THREE.MeshStandardMaterial({
       map: tileTexture(), vertexColors: true, roughness: 0.78, side: THREE.DoubleSide,
