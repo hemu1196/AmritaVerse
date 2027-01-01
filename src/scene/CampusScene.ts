@@ -11,6 +11,16 @@ import {
   nearestRoadPoint, resolvePolygonCollisions, type OsmData,
 } from '../gis/osm';
 import { buildCar, buildOsmWorld, type OsmLabel } from './osmWorld';
+import {
+  buildStudentAvatar, computeWalkCameraRig, WALK_CAM_ORDER,
+  type AvatarRig, type WalkAnimState, type WalkCameraMode,
+} from '../simulation/playerAvatar';
+import {
+  buildVehicleRig, computeDriveCameraRig, createVehicleState, DRIVE_CAM_ORDER,
+  stepVehiclePhysics, VEHICLE_SPECS,
+  type DriveCameraMode, type DriveGear, type VehicleInput, type VehiclePhysicsState,
+  type VehicleRig, type VehicleType,
+} from '../simulation/vehicleSim';
 import { buildHeroLayer, type Bookmark, type HeroLayer } from './hero';
 import { createSimulation, type Simulation } from '../simulation/agents';
 import { LifeLayer } from './life';
@@ -35,6 +45,24 @@ export interface LayerToggles {
 }
 export type { Bookmark };
 
+export interface SimulationTelemetry {
+  mode: CameraMode;
+  walkCamMode: WalkCameraMode;
+  walkState: WalkAnimState;
+  driveCamMode: DriveCameraMode;
+  vehicleType: VehicleType;
+  speedKmh: number;
+  gear: DriveGear;
+  steerAngleDeg: number;
+  batteryPct: number;
+  isElectric: boolean;
+  headingDeg: number;
+  paused: boolean;
+  autoFollow: boolean;
+  distanceKm: number;
+  nearestBuilding: { id: string; name: string; distanceM: number } | null;
+}
+
 export interface SceneCallbacks {
   onSelect: (placeId: string) => void;
   /** Real OSM building clicked (building id like 'way/123'). */
@@ -42,6 +70,9 @@ export interface SceneCallbacks {
   onPlayerMove: (x: number, z: number, headingDeg: number) => void;
   onModeChange: (mode: CameraMode) => void;
   onQualityAuto?: (tier: QualityTier, fps: number) => void;
+  onFootstep?: (running: boolean) => void;
+  onTelemetry?: (t: SimulationTelemetry) => void;
+  onInteractBuilding?: (buildingId: string) => void;
 }
 
 const EYE_HEIGHT = 1.7;
@@ -201,6 +232,24 @@ export class CampusScene {
   private carHeading = 0; // yaw, 0 = facing north (-Z)
   private carSpeed = 0;
   private driveCamYaw = 0;
+  private avatar: AvatarRig;
+  private walkCamMode: WalkCameraMode = 'over-shoulder';
+  private walkState: WalkAnimState = 'idle';
+  private walkSpeedNow = 0;
+  private footstepAccum = 0;
+  private vehicleType: VehicleType = 'electric-car';
+  private vehicleRig: VehicleRig;
+  private vehicleState: VehiclePhysicsState = createVehicleState('electric-car', WALK_SPAWN[0], WALK_SPAWN[1], 0);
+  private driveCamMode: DriveCameraMode = 'chase';
+  private driveOrbitOffset = 0;
+  private driveHoldInput: Partial<VehicleInput> = {};
+  private driveAutoFollow = false;
+  private driveAutoIndex = 0;
+  private simPaused = false;
+  private routeRawPoints: [number, number][] = [];
+  private birdsGroup = new THREE.Group();
+  private lastTelemetryAt = 0;
+  private cinematicDone = false;
   private lastLabelLod = 0;
   private highlight: THREE.Mesh | null = null;
   private routeGroup: THREE.Group | null = null;
@@ -245,6 +294,13 @@ export class CampusScene {
     this.car = buildCar();
     this.car.visible = false;
     this.scene.add(this.car);
+    this.avatar = buildStudentAvatar();
+    this.avatar.group.visible = false;
+    this.scene.add(this.avatar.group);
+    this.vehicleRig = buildVehicleRig(this.vehicleType);
+    this.vehicleRig.group.visible = false;
+    this.scene.add(this.vehicleRig.group);
+    this.buildAmbientBirds();
     this.buildWorld(isSmall);
     this.buildSkyEffects();
     this.applyLighting('midday');
@@ -977,19 +1033,168 @@ export class CampusScene {
     if (this.mode === mode) return;
     this.mode = mode;
     this.keys.clear();
-    this.car.visible = mode === 'drive';
+    this.driveHoldInput = {};
+    this.car.visible = false;
+    this.vehicleRig.group.visible = mode === 'drive';
+    this.avatar.group.visible = mode === 'walk' && this.walkCamMode !== 'first-person';
     if (mode === 'walk' || mode === 'drive') {
       this.tween = null;
     }
     if (mode === 'drive') {
-      // Start driving from where you stand if near a road, else at spawn.
       const near = this.osm ? nearestRoadPoint({ x: this.player.x, z: this.player.z }, this.osm.roads, true) : null;
       if (near && near.dist < 60) this.placeCarOnRoad(near.point.x, near.point.z);
       else this.resetDrive();
+      this.driveOrbitOffset = 0;
       this.driveCamYaw = this.carHeading;
+      // Snap camera straight behind the vehicle instead of lerping down from aerial altitude.
+      const rig = computeDriveCameraRig(this.vehicleState, this.driveCamMode, 0);
+      this.camera.position.set(
+        rig.pos.x,
+        Math.max(this.getGroundHeight(rig.pos.x, rig.pos.z) + 0.9, rig.pos.y),
+        rig.pos.z,
+      );
+      this.camera.lookAt(rig.look.x, rig.look.y, rig.look.z);
     }
-    if (mode === 'walk' && this.carSpeed !== 0) this.carSpeed = 0;
+    if (mode === 'walk') {
+      this.vehicleState.speedMps = 0;
+      this.carSpeed = 0;
+      // Snap camera straight onto the avatar rig on entry.
+      const gy = this.getGroundHeight(this.player.x, this.player.z);
+      this.player.y = gy + EYE_HEIGHT;
+      const rig = computeWalkCameraRig(this.player, this.yaw, this.pitch, this.walkCamMode, EYE_HEIGHT);
+      this.camera.position.set(rig.pos.x, Math.max(gy + 0.9, rig.pos.y), rig.pos.z);
+      this.camera.lookAt(rig.look.x, rig.look.y, rig.look.z);
+    }
     this.callbacks.onModeChange(mode);
+    this.emitTelemetry(true);
+  }
+
+  private buildAmbientBirds() {
+    this.birdsGroup.name = 'ambient-birds';
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide });
+    for (let i = 0; i < 8; i++) {
+      const bird = new THREE.Group();
+      const left = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.7, 0.12, 0.35), new THREE.Vector3(-0.35, 0, -0.25),
+      ]), mat);
+      const right = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.7, 0.12, 0.35), new THREE.Vector3(0.35, 0, -0.25),
+      ]), mat);
+      bird.add(left, right);
+      bird.userData = { angle: (i / 8) * Math.PI * 2, radius: 130 + (i % 3) * 55, height: 68 + (i % 4) * 12, speed: 0.11 + (i % 3) * 0.03 };
+      this.birdsGroup.add(bird);
+    }
+    this.scene.add(this.birdsGroup);
+  }
+
+  setWalkCameraMode(next: WalkCameraMode) {
+    this.walkCamMode = next;
+    this.avatar.group.visible = this.mode === 'walk' && next !== 'first-person';
+    this.emitTelemetry(true);
+  }
+  cycleWalkCamera() {
+    const idx = WALK_CAM_ORDER.indexOf(this.walkCamMode);
+    this.setWalkCameraMode(WALK_CAM_ORDER[(idx + 1) % WALK_CAM_ORDER.length]);
+  }
+  setDriveCameraMode(next: DriveCameraMode) {
+    this.driveCamMode = next;
+    this.driveOrbitOffset = 0;
+    this.emitTelemetry(true);
+  }
+  cycleDriveCamera() {
+    const idx = DRIVE_CAM_ORDER.indexOf(this.driveCamMode);
+    this.setDriveCameraMode(DRIVE_CAM_ORDER[(idx + 1) % DRIVE_CAM_ORDER.length]);
+  }
+  setVehicleType(next: VehicleType) {
+    if (this.vehicleType === next) return;
+    this.vehicleType = next;
+    this.scene.remove(this.vehicleRig.group);
+    this.vehicleRig.dispose();
+    this.vehicleRig = buildVehicleRig(next);
+    this.vehicleRig.group.visible = this.mode === 'drive';
+    this.scene.add(this.vehicleRig.group);
+    this.vehicleState = {
+      ...this.vehicleState,
+      type: next,
+      speedMps: Math.min(this.vehicleState.speedMps, VEHICLE_SPECS[next].maxSpeedKmh / 3.6),
+    };
+    this.syncCarMesh();
+    this.emitTelemetry(true);
+  }
+  setDriveGear(gear: DriveGear) {
+    this.vehicleState.gear = gear;
+    if (gear === 'P') this.vehicleState.speedMps = 0;
+    this.emitTelemetry(true);
+  }
+  setDriveInput(input: Partial<VehicleInput>) {
+    this.driveHoldInput = { ...this.driveHoldInput, ...input };
+  }
+  setDriveAutoFollow(enabled: boolean) {
+    this.driveAutoFollow = enabled;
+    this.driveAutoIndex = 0;
+    this.emitTelemetry(true);
+  }
+  setSimPaused(paused: boolean) {
+    this.simPaused = paused;
+    this.emitTelemetry(true);
+  }
+  skipCinematicIntro() {
+    this.tween = null;
+  }
+  triggerCinematicIntro() {
+    if (this.mode !== 'aerial') return;
+    const target = this.orbitTarget.clone();
+    this.tween = {
+      t: 0, dur: 2.0,
+      fromT: new THREE.Vector3(target.x + 65, target.y, target.z + 120),
+      toT: target,
+      fromR: Math.max(460, Math.min(760, this.radius * 1.18)),
+      toR: this.radius,
+      fromAz: this.azimuth - 0.35,
+      toAz: this.azimuth,
+    };
+  }
+  getSimulationTelemetry(): SimulationTelemetry {
+    const spec = VEHICLE_SPECS[this.vehicleType];
+    const px = this.mode === 'drive' ? this.vehicleState.x : this.player.x;
+    const pz = this.mode === 'drive' ? this.vehicleState.z : this.player.z;
+    const nearest = this.findNearestBuilding(px, pz, 45);
+    const heading = this.mode === 'drive' ? this.vehicleState.headingRad : this.yaw;
+    return {
+      mode: this.mode,
+      walkCamMode: this.walkCamMode,
+      walkState: this.walkState,
+      driveCamMode: this.driveCamMode,
+      vehicleType: this.vehicleType,
+      speedKmh: Math.round(Math.abs(this.vehicleState.speedMps) * 3.6 * 10) / 10,
+      gear: this.vehicleState.gear,
+      steerAngleDeg: Math.round((this.vehicleState.steerAngleRad * 180) / Math.PI),
+      batteryPct: Math.round(this.vehicleState.batteryPct),
+      isElectric: spec.isElectric,
+      headingDeg: ((heading * 180) / Math.PI + 360) % 360,
+      paused: this.simPaused,
+      autoFollow: this.driveAutoFollow,
+      distanceKm: Math.round(this.vehicleState.distanceKm * 100) / 100,
+      nearestBuilding: nearest,
+    };
+  }
+  private findNearestBuilding(x: number, z: number, maxDist: number) {
+    if (!this.osm) return null;
+    let best: { id: string; name: string; distanceM: number } | null = null;
+    for (const p of this.osm.places) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d <= maxDist && (!best || d < best.distanceM)) {
+        best = { id: p.id, name: p.name, distanceM: Math.round(d) };
+      }
+    }
+    return best;
+  }
+  private emitTelemetry(force = false) {
+    if (!this.callbacks.onTelemetry) return;
+    const now = performance.now();
+    if (!force && now - this.lastTelemetryAt < 90) return;
+    this.lastTelemetryAt = now;
+    this.callbacks.onTelemetry(this.getSimulationTelemetry());
   }
 
   resetWalk() {
@@ -1043,6 +1248,14 @@ export class CampusScene {
   private syncCarMesh() {
     this.car.position.copy(this.carPos);
     this.car.rotation.y = this.carHeading;
+    this.vehicleState.x = this.carPos.x;
+    this.vehicleState.y = this.carPos.y;
+    this.vehicleState.z = this.carPos.z;
+    this.vehicleState.headingRad = this.carHeading;
+    this.vehicleRig.sync(
+      this.vehicleState,
+      this.environment === 'night' || this.environment === 'sunset' || this.environment === 'golden',
+    );
   }
 
   /**
@@ -1094,6 +1307,10 @@ export class CampusScene {
         }
         handle.setEcoVisible(this.ecoVisible);
         handle.setQuality(this.quality);
+        if (!this.cinematicDone && this.mode === 'aerial') {
+          this.cinematicDone = true;
+          this.triggerCinematicIntro();
+        }
       });
     }
     this.rebuildLife();
@@ -1327,6 +1544,8 @@ export class CampusScene {
   }
 
   setRoute(points: [number, number][] | null) {
+    this.routeRawPoints = points ? points.slice() : [];
+    this.driveAutoIndex = 0;
     if (this.routeGroup) {
       this.scene.remove(this.routeGroup);
       this.routeGroup = null;
@@ -1522,6 +1741,36 @@ export class CampusScene {
 
   setWindEnabled(enabled: boolean): void { this.windEnabled = enabled; }
 
+  /** Compact four-direction movement control across Aerial, Walk, and Drive modes. */
+  moveFourWay(dx: number, dy: number): void {
+    if (this.mode === 'aerial') {
+      const step = Math.max(24, this.radius * 0.14);
+      const fwdX = -Math.sin(this.azimuth), fwdZ = -Math.cos(this.azimuth);
+      const rgtX = Math.cos(this.azimuth), rgtZ = -Math.sin(this.azimuth);
+      const nx = this.orbitTarget.x + (fwdX * -dy + rgtX * dx) * step;
+      const nz = this.orbitTarget.z + (fwdZ * -dy + rgtZ * dx) * step;
+      this.orbitTarget.x = THREE.MathUtils.clamp(nx, this.bounds.minX - 200, this.bounds.maxX + 200);
+      this.orbitTarget.z = THREE.MathUtils.clamp(nz, this.bounds.minZ - 200, this.bounds.maxZ + 200);
+      return;
+    }
+    if (this.mode === 'walk') {
+      const step = 8.0;
+      const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+      this.player.x += (-sin * -dy + cos * dx) * step;
+      this.player.z += (-cos * -dy - sin * dx) * step;
+      if (this.osm) {
+        const res = resolvePolygonCollisions({ x: this.player.x, z: this.player.z, radius: 0.45 }, this.osm.buildings, this.bounds);
+        this.player.x = res.x;
+        this.player.z = res.z;
+      }
+      this.player.y = this.getGroundHeight(this.player.x, this.player.z) + EYE_HEIGHT;
+      return;
+    }
+    // Drive mode: pulse velocity or steering cleanly
+    this.carSpeed = THREE.MathUtils.clamp(this.carSpeed + -dy * 6.0, -6, 20);
+    this.carHeading -= dx * 0.22;
+  }
+
   getTrainDistanceToPlayer(): number {
     const p = this.getPlayerPosition();
     return this.authorized ? this.authorized.getTrainDistanceTo(p.x, p.z) : 300;
@@ -1529,6 +1778,8 @@ export class CampusScene {
 
   dispose() {
     this.disposed = true;
+    this.avatar.dispose();
+    this.vehicleRig.dispose();
     this.authorized?.dispose();
     this.authorized = null;
     void this.exitImmersive().catch(()=>{});
@@ -1601,8 +1852,9 @@ export class CampusScene {
         this.yaw -= dx * 0.0042;
         this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0042, -1.25, 1.25);
       } else {
-        // Drive: drag orbits the chase camera around the car.
+        // Drive: drag orbits the chase/orbit camera around the vehicle.
         this.driveCamYaw -= dx * 0.005;
+        this.driveOrbitOffset -= dx * 0.0065;
       }
     });
     const endPointer = (e: PointerEvent) => {
@@ -1635,7 +1887,24 @@ export class CampusScene {
         this.setMode('aerial');
         return;
       }
-      if (this.mode === 'aerial') return;
+      if (this.mode === 'aerial') {
+        if (this.tween) this.tween = null;
+        return;
+      }
+      if (e.code === 'KeyC') {
+        if (this.mode === 'walk') this.cycleWalkCamera();
+        else if (this.mode === 'drive') this.cycleDriveCamera();
+        return;
+      }
+      if (e.code === 'KeyP') {
+        this.setSimPaused(!this.simPaused);
+        return;
+      }
+      if (e.code === 'KeyE' && this.mode === 'walk') {
+        const nearest = this.findNearestBuilding(this.player.x, this.player.z, 45);
+        if (nearest) this.callbacks.onInteractBuilding?.(nearest.id);
+        return;
+      }
       if (e.code === 'Space' && this.mode === 'walk') {
         e.preventDefault();
         this.jump();
@@ -1709,9 +1978,23 @@ export class CampusScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
-    if (this.mode === 'walk') this.updateWalk(dt);
-    else if (this.mode === 'drive') this.updateDrive(dt);
-    else this.updateAerial(dt);
+    if (!this.simPaused) {
+      if (this.mode === 'walk') this.updateWalk(dt);
+      else if (this.mode === 'drive') this.updateDrive(dt);
+      else this.updateAerial(dt);
+
+      // Animate gliding campus birds
+      for (const b of this.birdsGroup.children) {
+        const ud = b.userData as { angle: number; radius: number; height: number; speed: number };
+        ud.angle += ud.speed * dt;
+        b.position.set(Math.cos(ud.angle) * ud.radius, ud.height + Math.sin(t * 0.7 + ud.angle) * 3, Math.sin(ud.angle) * ud.radius);
+        b.rotation.y = -ud.angle;
+        const flap = Math.sin(t * 7 + ud.angle * 3) * 0.35;
+        if (b.children[0]) b.children[0].rotation.z = flap;
+        if (b.children[1]) b.children[1].rotation.z = -flap;
+      }
+    }
+    if (this.mode !== 'aerial') this.emitTelemetry();
 
     this.heroLayer?.update(dt, t);
     if (this.authorized) {
@@ -1832,73 +2115,88 @@ export class CampusScene {
   }
 
   private updateDrive(dt: number) {
-    let throttle = 0;
-    let steer = 0;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) throttle += 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) throttle -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer += 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer -= 1;
-    throttle += -this.touchMove.y;
-    steer += -this.touchMove.x;
-    const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint;
-    const maxSpeed = boost ? 24 : 13; // m/s (~86 / 47 km/h)
-    if (throttle !== 0) {
-      this.carSpeed += throttle * (throttle > 0 ? 9 : 12) * dt;
-    } else {
-      // Rolling resistance / engine braking.
-      const decel = 5 * dt;
-      this.carSpeed = Math.abs(this.carSpeed) <= decel ? 0 : this.carSpeed - Math.sign(this.carSpeed) * decel;
+    let throttle = this.driveHoldInput.throttle ?? 0;
+    let brake = this.driveHoldInput.brake ?? 0;
+    let steer = this.driveHoldInput.steer ?? 0;
+    let reverseHeld = this.driveHoldInput.reverseHeld ?? false;
+    const parkingBrake = Boolean(this.driveHoldInput.parkingBrake || this.keys.has('Space'));
+
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) throttle = Math.max(throttle, 1);
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
+      if (this.vehicleState.speedMps > 0.35) brake = Math.max(brake, 1);
+      else reverseHeld = true;
     }
-    if (this.keys.has('Space')) {
-      const decel = 26 * dt;
-      this.carSpeed = Math.abs(this.carSpeed) <= decel ? 0 : this.carSpeed - Math.sign(this.carSpeed) * decel;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer += 1;
+    steer += this.touchMove.x;
+    if (this.touchMove.y < -0.1) throttle = Math.max(throttle, -this.touchMove.y);
+    else if (this.touchMove.y > 0.1) brake = Math.max(brake, this.touchMove.y);
+
+    // Optional route auto-follow along the active planned route
+    if (this.driveAutoFollow && this.routeRawPoints.length >= 2 && throttle === 0 && brake === 0 && steer === 0) {
+      const target = this.routeRawPoints[Math.min(this.driveAutoIndex, this.routeRawPoints.length - 1)];
+      if (target) {
+        const dx = target[0] - this.vehicleState.x;
+        const dz = target[1] - this.vehicleState.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 6 && this.driveAutoIndex < this.routeRawPoints.length - 1) this.driveAutoIndex++;
+        const desiredHeading = Math.atan2(-dx, -dz);
+        let diff = desiredHeading - this.vehicleState.headingRad;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        steer = THREE.MathUtils.clamp(-diff * 1.6, -1, 1);
+        throttle = this.driveAutoIndex >= this.routeRawPoints.length - 1 && dist < 8 ? 0 : 0.65;
+        if (this.driveAutoIndex >= this.routeRawPoints.length - 1 && dist < 8) this.driveAutoFollow = false;
+      }
     }
-    this.carSpeed = THREE.MathUtils.clamp(this.carSpeed, -6, maxSpeed);
-    // Steering authority scales with speed; reverse steering flips naturally.
-    const steerRate = 1.55 * Math.min(1, Math.abs(this.carSpeed) / 6);
-    this.carHeading += steer * steerRate * dt * Math.sign(this.carSpeed || 1);
-    const fx = -Math.sin(this.carHeading);
-    const fz = -Math.cos(this.carHeading);
-    this.carPos.x += fx * this.carSpeed * dt;
-    this.carPos.z += fz * this.carSpeed * dt;
+
+    const next = stepVehiclePhysics(
+      this.vehicleState,
+      { throttle: Math.min(1, throttle), brake: Math.min(1, brake), steer: THREE.MathUtils.clamp(steer, -1, 1), parkingBrake, reverseHeld },
+      dt,
+    );
+    const spec = VEHICLE_SPECS[next.type];
+
     if (this.osm) {
-      const before = { x: this.carPos.x, z: this.carPos.z };
+      const before = { x: next.x, z: next.z };
       const resolved = resolvePolygonCollisions(
-        { x: this.carPos.x, z: this.carPos.z, radius: 1.7 },
+        { x: next.x, z: next.z, radius: spec.collisionRadius },
         this.osm.buildings,
         this.bounds,
       );
-      this.carPos.x = resolved.x;
-      this.carPos.z = resolved.z;
+      next.x = resolved.x;
+      next.z = resolved.z;
       if (Math.hypot(resolved.x - before.x, resolved.z - before.z) > 0.05) {
-        this.carSpeed *= 0.35; // bump: kill most momentum
+        next.speedMps *= 0.35;
       }
     } else {
       const resolved = resolveCollisions(
-        { x: this.carPos.x, z: this.carPos.z, radius: 1.7 },
+        { x: next.x, z: next.z, radius: spec.collisionRadius },
         this.colliders,
         WORLD_BOUNDS,
       );
-      this.carPos.x = resolved.x;
-      this.carPos.z = resolved.z;
+      next.x = resolved.x;
+      next.z = resolved.z;
     }
-    const gy = this.getGroundHeight(this.carPos.x, this.carPos.z);
-    this.carPos.y = gy;
-    this.player.set(this.carPos.x, gy + EYE_HEIGHT, this.carPos.z);
+
+    const gy = this.getGroundHeight(next.x, next.z);
+    next.y = gy;
+    this.vehicleState = next;
+    this.carPos.set(next.x, gy, next.z);
+    this.carHeading = next.headingRad;
+    this.carSpeed = next.speedMps;
+    this.player.set(next.x, gy + EYE_HEIGHT, next.z);
     this.syncCarMesh();
-    // Chase camera eases behind the car; drag offsets it.
-    let diff = this.carHeading - this.driveCamYaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    this.driveCamYaw += diff * Math.min(1, dt * 2.2);
-    const back = 13 + Math.abs(this.carSpeed) * 0.35;
-    const desired = new THREE.Vector3(
-      this.carPos.x + Math.sin(this.driveCamYaw) * back,
-      gy + 6.5 + Math.abs(this.carSpeed) * 0.12,
-      this.carPos.z + Math.cos(this.driveCamYaw) * back,
-    );
-    this.camera.position.lerp(desired, Math.min(1, dt * 5));
-    this.camera.lookAt(this.carPos.x + fx * 8, gy + 1.6, this.carPos.z + fz * 8);
+
+    // Gently decay orbit offset only while moving in chase camera
+    if (this.driveCamMode === 'chase' && Math.abs(next.speedMps) > 0.5) {
+      this.driveOrbitOffset *= Math.max(0, 1 - dt * 1.4);
+    }
+    const rig = computeDriveCameraRig(next, this.driveCamMode, this.driveOrbitOffset);
+    const camPos = new THREE.Vector3(rig.pos.x, Math.max(this.getGroundHeight(rig.pos.x, rig.pos.z) + 0.85, rig.pos.y), rig.pos.z);
+    const lerpRate = this.driveCamMode === 'driver' || this.driveCamMode === 'hood' ? 18 : 7.5;
+    this.camera.position.lerp(camPos, Math.min(1, dt * lerpRate));
+    this.camera.lookAt(rig.look.x, rig.look.y, rig.look.z);
   }
 
   private updateWalk(dt: number) {
@@ -1914,12 +2212,13 @@ export class CampusScene {
     forward += -this.touchMove.y;
     strafe += this.touchMove.x;
     const len = Math.hypot(forward, strafe);
+    let moved = false;
     if (len > 0.01) {
+      moved = true;
       const nf = forward / Math.max(1, len);
       const ns = strafe / Math.max(1, len);
       const sin = Math.sin(this.yaw);
       const cos = Math.cos(this.yaw);
-      // Forward = (-sin, -cos) in (x, z); right = (cos, -sin).
       this.player.x += (-sin * nf + cos * ns) * speed * dt;
       this.player.z += (-cos * nf - sin * ns) * speed * dt;
     }
@@ -1949,8 +2248,38 @@ export class CampusScene {
     } else {
       this.player.y = floorY;
     }
-    this.camera.position.copy(this.player);
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+
+    this.walkSpeedNow = moved ? speed : 0;
+    this.walkState = moved ? (sprint ? 'run' : 'walk') : 'idle';
+    if (moved && this.grounded) {
+      this.footstepAccum += dt * (sprint ? 2.65 : 1.75);
+      if (this.footstepAccum >= 1) {
+        this.footstepAccum = 0;
+        this.callbacks.onFootstep?.(sprint);
+      }
+    } else {
+      this.footstepAccum = 0.6;
+    }
+
+    // Update student avatar position & procedural animation
+    const groundY = this.player.y - EYE_HEIGHT;
+    this.avatar.group.visible = this.walkCamMode !== 'first-person';
+    this.avatar.group.position.set(this.player.x, groundY, this.player.z);
+    this.avatar.update(dt, this.walkState, this.walkSpeedNow, this.yaw);
+
+    const rig = computeWalkCameraRig(this.player, this.yaw, this.pitch, this.walkCamMode, EYE_HEIGHT);
+    if (this.walkCamMode === 'first-person') {
+      this.camera.position.set(rig.pos.x, rig.pos.y, rig.pos.z);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(this.pitch, this.yaw, 0);
+    } else {
+      const targetPos = new THREE.Vector3(
+        rig.pos.x,
+        Math.max(this.getGroundHeight(rig.pos.x, rig.pos.z) + 0.9, rig.pos.y),
+        rig.pos.z,
+      );
+      this.camera.position.lerp(targetPos, Math.min(1, dt * 10));
+      this.camera.lookAt(rig.look.x, rig.look.y, rig.look.z);
+    }
   }
 }

@@ -12,8 +12,15 @@ import {
   type OsmCategory, type OsmData, type OsmPlace, type RouteMode, type Tags,
 } from '../gis/osm';
 import type {
-  Bookmark, CampusScene, CameraMode, LayerToggles, QualityTier,
+  Bookmark, CampusScene, CameraMode, LayerToggles, QualityTier, SimulationTelemetry,
 } from '../scene/CampusScene';
+import {
+  CAMPUS_MISSIONS, loadCompletedMissions, matchMissionIdsForPlace, saveCompletedMissions,
+} from '../data/missions';
+import { VEHICLE_SPECS } from '../simulation/vehicleSim';
+import WalkHud from '../components/WalkHud';
+import DriveHud from '../components/DriveHud';
+import MissionsDrawer from '../components/MissionsDrawer';
 import {
   CONFIDENCE_LABELS, PROTOTYPE_BADGE, buildingConfidence, placeConfidence,
   type ConfidenceRecord,
@@ -24,7 +31,7 @@ import Map2D, { drawOsmMap, fitView } from './Map2D';
 import { decodeHash, encodeHash } from './hashLink';
 import { AmbientSound } from './ambient';
 import {
-  ENVIRONMENT_ORDER, ENVIRONMENT_PRESETS, istNowPreset,
+  ENVIRONMENT_ORDER, ENVIRONMENT_PRESETS, FOUR_ENVIRONMENTS, istNowPreset,
   type EnvironmentPresetId,
 } from '../scene/environment';
 import { directionsFromRoute, routeClimbM } from '../navigation/directions';
@@ -33,8 +40,9 @@ import { THEMED_TOURS, encyclopediaFor } from '../tour/themed';
 import LoadingOverlay from '../components/LoadingOverlay';
 import MapControlCluster from '../components/MapControlCluster';
 import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
-import CampusInfoWidget from '../components/CampusInfoWidget';
-import { IconBuilding, IconCompass, IconMenu, IconSun } from '../components/Icons';
+import DirectionalPad from '../components/DirectionalPad';
+import OnboardingTutorial, { isOnboardingDone } from '../components/OnboardingTutorial';
+import { IconBuilding, IconCompass, IconMenu, IconSearch, IconSun, IconVolumeOff, IconVolumeOn } from '../components/Icons';
 import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
 import { fetchCoimbatoreWeather, type LiveWeather } from '../services/weather';
 import { compactLabel } from '../scene/labels';
@@ -75,8 +83,19 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
   const [selected, setSelected] = useState<Entry | null>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [completedMissions, setCompletedMissions] = useState<string[]>(() => loadCompletedMissions());
+  const [usedGreenVehicle, setUsedGreenVehicle] = useState(false);
+  const [walkSprint, setWalkSprint] = useState(false);
+  const [telemetry, setTelemetry] = useState<SimulationTelemetry>({
+    mode: 'aerial', walkCamMode: 'over-shoulder', walkState: 'idle',
+    driveCamMode: 'chase', vehicleType: 'electric-car',
+    speedKmh: 0, gear: 'P', steerAngleDeg: 0, batteryPct: 92, isElectric: true,
+    headingDeg: 0, paused: false, autoFollow: false, distanceKm: 0, nearestBuilding: null,
+  });
   const [routeFrom, setRouteFrom] = useState('');
   const [routeTo, setRouteTo] = useState('');
   const [routeMode, setRouteMode] = useState<RouteMode>('walk');
@@ -114,6 +133,7 @@ export default function App() {
   );
   const [mobileTab, setMobileTab] = useState<MobileTab>('explore');
   const dragStartY = useRef<number | null>(null);
+  const sheetDraggedRef = useRef(false);
   const ambientRef = useRef<AmbientSound | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInput, setAssistantInput] = useState('');
@@ -212,6 +232,14 @@ export default function App() {
   const focusEntry = useCallback((entry: Entry, fly = true) => {
     setSelected(entry);
     setExplored((prev) => markExplored(prev, entry.id));
+    const matched = matchMissionIdsForPlace(entry.name);
+    if (matched.length > 0) {
+      setCompletedMissions((prev) => {
+        const next = [...new Set([...prev, ...matched])];
+        if (next.length !== prev.length) saveCompletedMissions(next);
+        return next;
+      });
+    }
     setGateWalk(null);
     setRecent((prev) => {
       const next = [entry.id, ...prev.filter((id) => id !== entry.id)].slice(0, 6);
@@ -310,6 +338,33 @@ export default function App() {
             onQualityAuto: (tier, fps) => {
               setQuality(tier);
               setNotice(`Auto quality: dropped to ${tier} (${fps} FPS) to keep it smooth.`);
+            },
+            onFootstep: (running) => {
+              ambienceRef.current?.playFootstep(running);
+            },
+            onTelemetry: (t) => {
+              setTelemetry(t);
+              if (t.mode === 'drive' && (t.isElectric || t.vehicleType === 'bicycle') && t.speedKmh > 1) {
+                setUsedGreenVehicle(true);
+              }
+              ambienceRef.current?.updateVehicleAudio(t.speedKmh, t.isElectric, t.mode === 'drive');
+            },
+            onInteractBuilding: (placeId) => {
+              const found = osmRef.current?.places.find((p) => p.id === placeId);
+              if (!found) return;
+              setSelected({
+                id: found.id, name: found.name, category: found.category,
+                x: found.x, z: found.z, tags: found.tags, refId: found.refId,
+              });
+              setPanelOpen(true);
+              const matched = matchMissionIdsForPlace(found.name);
+              if (matched.length > 0) {
+                setCompletedMissions((prev) => {
+                  const next = [...new Set([...prev, ...matched])];
+                  if (next.length !== prev.length) saveCompletedMissions(next);
+                  return next;
+                });
+              }
             },
           });
           sceneRef.current = scene;
@@ -514,6 +569,13 @@ export default function App() {
     setLoadProgress(sceneReady > 0 ? 55 : 20);
   }, [dataStatus, retryTick, sceneReady]);
 
+  // Show interactive 10-lesson onboarding tutorial once after first load completes.
+  useEffect(() => {
+    if (loaderMounted || dataStatus === 'loading' || isOnboardingDone()) return;
+    const t = setTimeout(() => setOnboardingOpen(true), 250);
+    return () => clearTimeout(t);
+  }, [loaderMounted, dataStatus]);
+
   // Apply a shared hash link once data/bookmarks AND the lazy 3D scene are ready.
   useEffect(() => {
     if (hashApplied.current || dataStatus === 'loading' || !sceneRef.current) return;
@@ -705,6 +767,10 @@ export default function App() {
       setCategory(action.category);
       setQuery('');
       setPanelOpen(true);
+    } else if (action.type === 'mode') {
+      toggleMode(action.mode);
+    } else if (action.type === 'env') {
+      applyLighting(action.env);
     }
   };
 
@@ -808,7 +874,7 @@ export default function App() {
   useEffect(() => () => { ambienceRef.current?.dispose(); }, []);
 
   return (
-    <div data-accent={accent} className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}`}>
+    <div data-accent={accent} className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}${panelOpen ? ' panel-open' : ''}`}>
       {webglOk && !sceneError && (
         <div ref={mountRef} className="viewport" aria-label="3D campus view" />
       )}
@@ -851,25 +917,24 @@ export default function App() {
       )}
 
       <header className="topbar">
-        <div className="brand">
-          <strong>AmritaVerse</strong>
-          <span className="tagline">Explore Your Campus Beyond Reality</span>
-          <span>
-            {isReal
-              ? `Amrita Coimbatore · ${osm.sourceKind === 'cache' ? 'cached OSM map' : osm.sourceKind === 'snapshot' ? 'OSM snapshot (offline)' : 'real map'} (${counts})`
-              : dataStatus === 'loading'
-                ? 'Amrita Coimbatore · loading OpenStreetMap data…'
-                : 'Amrita Coimbatore · schematic fallback (offline)'}
-          </span>
-        </div>
-        <div className="topbar-actions">
-          <span
-            className="weather-chip desktop-only-env"
-            title={weather ? `${weather.source === 'cache' ? 'Cached' : 'Live'} Coimbatore weather: ${weather.label}` : 'Weather unavailable offline'}
+        <div className="topbar-left">
+          <div className="brand">
+            <strong>AmritaVerse</strong>
+            <span className="tagline">Explore Your Campus Beyond Reality</span>
+          </div>
+          <button
+            type="button"
+            className={`panel-toggle topbar-search-btn${panelOpen ? ' active' : ''}`}
+            onClick={() => setPanelOpen((v) => !v)}
+            aria-expanded={panelOpen}
+            aria-label={panelOpen ? 'Close campus search' : 'Open campus search'}
           >
-            <IconSun size={14} />
-            <span>{weather ? `${weather.tempC}°C` : '--'}</span>
-          </span>
+            <IconSearch size={14} />
+            <span>{panelOpen ? 'Close' : 'Search'}</span>
+          </button>
+        </div>
+
+        <div className="topbar-center">
           <div className="segmented" role="group" aria-label="View">
             <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')}>3D</button>
             <button
@@ -886,49 +951,63 @@ export default function App() {
             <button className={mode === 'walk' ? 'active' : ''} onClick={() => toggleMode('walk')}>Walk</button>
             <button className={mode === 'drive' ? 'active' : ''} onClick={() => toggleMode('drive')}>Drive</button>
           </div>
+        </div>
+
+        <div className="topbar-actions topbar-right">
+          <span
+            className="weather-chip desktop-only-env"
+            title={weather ? `${weather.source === 'cache' ? 'Cached' : 'Live'} Coimbatore weather: ${weather.label}` : 'Weather unavailable offline'}
+          >
+            <IconSun size={14} />
+            <span>{weather ? `${weather.tempC}°C` : '--'}</span>
+          </span>
           <label className="env-picker desktop-only-env">
-            <span className="sr-only">Environment preset</span>
+            <span className="sr-only">Environment mode</span>
             <select
-              value={lighting}
+              value={FOUR_ENVIRONMENTS.includes(lighting) ? lighting : 'midday'}
               onChange={(e) => applyLighting(e.target.value as EnvironmentPresetId)}
-              aria-label="Environment preset"
+              aria-label="Environment mode"
             >
-              {ENVIRONMENT_ORDER.map((id) => (
+              {FOUR_ENVIRONMENTS.map((id) => (
                 <option key={id} value={id}>{ENVIRONMENT_PRESETS[id].label}</option>
               ))}
             </select>
           </label>
-          <button className="primary desktop-only-ai" onClick={() => setAssistantOpen((v) => !v)} aria-expanded={assistantOpen}>
+          <button
+            type="button"
+            className="primary desktop-only-ai"
+            onClick={() => setAssistantOpen((v) => !v)}
+            aria-expanded={assistantOpen}
+          >
             AI
+          </button>
+          <button
+            type="button"
+            className={`sound-btn desktop-only-sound${soundOn ? ' active' : ''}`}
+            onClick={toggleSound}
+            aria-pressed={soundOn}
+            aria-label={soundOn ? 'Mute ambient sound' : 'Enable ambient sound'}
+            title={soundOn ? 'Sound ON — click to mute' : 'Sound OFF — click to enable'}
+          >
+            {soundOn ? <IconVolumeOn size={15} /> : <IconVolumeOff size={15} />}
           </button>
           <div className="more-menu-wrap">
             <button
+              type="button"
               onClick={() => setMoreOpen((v) => !v)}
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               aria-label="Menu"
               className={moreOpen ? 'active' : ''}
             >
-              <span className="desktop-more-label">More ▾</span>
+              <span className="desktop-more-label">Menu ▾</span>
               <span className="mobile-more-label"><IconMenu size={19} /></span>
             </button>
             {moreOpen && (
-              <div className="more-menu card" role="menu" aria-label="More campus tools">
-                <button role="menuitem" onClick={() => {
-                  const preset = istNowPreset();
-                  applyLighting(preset);
-                  setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
-                  setMoreOpen(false);
-                }}>IST Now</button>
-                <select
-                  value={lighting}
-                  aria-label="Lighting preset"
-                  onChange={(e) => { applyLighting(e.target.value as EnvironmentPresetId); setMoreOpen(false); }}
-                >
-                  {ENVIRONMENT_ORDER.map((id) => (
-                    <option key={id} value={id}>Lighting: {ENVIRONMENT_PRESETS[id].label}</option>
-                  ))}
-                </select>
+              <div className="more-menu card" role="menu" aria-label="Campus tools menu">
+                <span className="menu-section-lbl">Explore</span>
+                <button role="menuitem" onClick={() => { setPanelOpen((v) => !v); setMoreOpen(false); }}>Search &amp; Places</button>
+                <button role="menuitem" onClick={() => { setMissionsOpen((v) => !v); setMoreOpen(false); }}>Campus Missions ({completedMissions.length}/{CAMPUS_MISSIONS.length})</button>
                 <button role="menuitem" onClick={() => { startArrival(); setPanelOpen(false); setMoreOpen(false); }}>Arrival tour</button>
                 <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
                 <select
@@ -945,25 +1024,35 @@ export default function App() {
                   else setNotice('Photo compare needs the real map loaded first.');
                   setMoreOpen(false);
                 }}>Compare photo</button>
-                <button role="menuitem" onClick={() => { setXrOpen(true); setMoreOpen(false); }}>Immersive AR / VR</button>
+
+                <span className="menu-section-lbl">Immersive</span>
+                <button role="menuitem" onClick={() => { setXrOpen(true); setMoreOpen(false); }}>AR / VR preview</button>
                 <button role="menuitem" onClick={() => { setPhotoMode(true); setMoreOpen(false); }}>Photo mode</button>
-                <button role="menuitem" onClick={() => { toggleSound(); setMoreOpen(false); }} aria-pressed={soundOn}>
-                  {soundOn ? 'Sound off' : 'Sound on'}
-                </button>
                 <button role="menuitem" onClick={() => {
                   const cam = sceneRef.current?.getCameraHash();
                   if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
                   setMoreOpen(false);
                 }}>Share view</button>
-                <button role="menuitem" onClick={() => { setWelcomeOpen(true); setMoreOpen(false); }}>Welcome demo</button>
-                <button role="menuitem" onClick={() => { setSettingsOpen((v) => !v); setMoreOpen(false); }}>Settings</button>
-                <button role="menuitem" onClick={() => { setHelpOpen((v) => !v); setMoreOpen(false); }}>Help</button>
+                <button role="menuitem" onClick={() => { setWelcomeOpen(true); setMoreOpen(false); }}>Welcome pavilion demo</button>
+
+                <span className="menu-section-lbl">Settings</span>
+                <button role="menuitem" onClick={() => {
+                  const preset = istNowPreset();
+                  applyLighting(preset);
+                  setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
+                  setMoreOpen(false);
+                }}>Match IST time</button>
+                <button role="menuitem" onClick={() => { toggleSound(); setMoreOpen(false); }} aria-pressed={soundOn}>
+                  {soundOn ? 'Sound: ON (mute)' : 'Sound: OFF (enable)'}
+                </button>
+                <button role="menuitem" onClick={() => { setSettingsOpen((v) => !v); setMoreOpen(false); }}>Performance &amp; themes</button>
+
+                <span className="menu-section-lbl">Help</span>
+                <button role="menuitem" onClick={() => { setOnboardingOpen(true); setMoreOpen(false); }}>Replay tutorial</button>
+                <button role="menuitem" onClick={() => { setHelpOpen((v) => !v); setMoreOpen(false); }}>About &amp; credits</button>
               </div>
             )}
           </div>
-          <button className="panel-toggle" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
-            {panelOpen ? 'Hide panel' : 'Places A–Z'}
-          </button>
         </div>
       </header>
 
@@ -1005,17 +1094,9 @@ export default function App() {
 
       <p className="disclaimer">
         {isReal
-          ? `${OSM_ATTRIBUTION} · ${
-              osm.sourceKind === 'cache'
-                ? `cached OSM map (${new Date(osm.fetchedAt).toLocaleDateString()})`
-                : osm.sourceKind === 'snapshot'
-                  ? `bundled snapshot (${new Date(osm.fetchedAt).toLocaleDateString()}, offline fallback)`
-                  : `live via Overpass (${new Date(osm.fetchedAt).toLocaleDateString()})`
-            } · Architecture © IDEA-Amrita/Amrita-3D-Map (authorized) · Overture · Open-Meteo · simulated life/train · not an official university map`
-          : 'Schematic layout with public landmark names — not surveyed, and not for real navigation.'}
+          ? `${OSM_ATTRIBUTION} · IDEA-Amrita/Amrita-3D-Map (authorized) · Overture · Open-Meteo`
+          : 'Schematic offline fallback — not an official campus map.'}
       </p>
-
-      <p className="prototype-badge">{PROTOTYPE_BADGE}</p>
       {xrOpen && <section className="xr-panel card" role="dialog" aria-label="Immersive campus">
         <div className="xr-heading"><h2>Immersive campus</h2><button onClick={()=>setXrOpen(false)} aria-label="Close immersive panel">×</button></div>
         <p>Experimental WebXR experiences. Device and browser support varies.</p>
@@ -1193,7 +1274,7 @@ export default function App() {
             )}
           </fieldset>
           <button onClick={() => setExplored(clearExplored())}>
-            Reset exploration progress ({explored.length} visited)
+            Reset exploration progress ({explored.filter((id) => entries.some((e) => e.id === id)).length}/{entries.length} · {exploredPercent(explored.filter((id) => entries.some((e) => e.id === id)).length, entries.length)}%)
           </button>
           <button onClick={() => setSettingsOpen(false)}>Close settings</button>
         </section>
@@ -1253,18 +1334,24 @@ export default function App() {
       )}
 
       {helpOpen && (
-        <section className="help card" aria-label="Controls help">
-          <h2>Controls</h2>
+        <section className="help card" aria-label="About, credits and controls">
+          <h2>About &amp; Controls</h2>
           <ul>
-            <li><b>Aerial:</b> drag to orbit, scroll/pinch to zoom, Shift-drag to pan. Click any building for its real name and OSM tags.</li>
+            <li><b>Aerial:</b> drag to orbit, scroll/pinch to zoom, Shift-drag to pan, or use the directional pad. Click any building for its details.</li>
             <li><b>Walk:</b> drag to look, W A S D / arrows, Shift sprint, Space jump, Esc aerial. Collision uses real building footprints.</li>
-            <li><b>Drive:</b> W/S accelerate &amp; brake/reverse, A/D steer, Shift boost, Space handbrake, R reset to nearest road, drag to orbit camera.</li>
+            <li><b>Drive:</b> W/S accelerate &amp; brake/reverse, A/D steer, Shift boost, Space handbrake, R reset to nearest road, drag to orbit.</li>
             <li><b>2D map:</b> drag to pan, scroll/pinch to zoom, tap a pin to inspect it.</li>
-            <li><b>Bookmarks:</b> Settings → AB1 Front (R02), AB1 Oblique (R03), Palm Avenue (R04) camera views.</li>
-            <li><b>Campus life:</b> students/vehicles are a seeded fictional simulation on real paths — not real people or schedules.</li>
-            <li><b>Search:</b> every named place A–Z — try a hostel name, “library”, or a road name. Routes follow the real road network; Drive excludes footways.</li>
+            <li><b>Environment:</b> switch between Morning, Afternoon, Evening, and Rainy scenes. Live Coimbatore weather comes from Open-Meteo.</li>
           </ul>
-          <button onClick={() => setHelpOpen(false)}>Close help</button>
+          <p className="help-credits">
+            <b>Credits &amp; Data Sources:</b> {OSM_ATTRIBUTION} · Architecture © IDEA-Amrita/Amrita-3D-Map (authorized integration) · Overture Maps · Open-Meteo weather.
+            {isReal ? ` Loaded ${counts} (${osm.sourceKind === 'cache' ? 'cached' : osm.sourceKind === 'snapshot' ? 'offline snapshot' : 'live Overpass'}).` : ''}
+          </p>
+          <p className="help-credits">{PROTOTYPE_BADGE} Students, vehicles, and passenger train movements are seeded simulations.</p>
+          <div className="row wrap">
+            <button type="button" className="primary" onClick={() => { setHelpOpen(false); setOnboardingOpen(true); }}>Replay tutorial</button>
+            <button type="button" onClick={() => setHelpOpen(false)}>Close</button>
+          </div>
         </section>
       )}
 
@@ -1274,13 +1361,21 @@ export default function App() {
             type="button"
             className="sheet-handle-btn"
             aria-label={`Explorer panel (${sheetSnap}) — tap or drag to resize`}
-            onClick={() => setSheetSnap((s) => nextSheetSnap(s))}
-            onPointerDown={(e) => { dragStartY.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }}
+            onClick={() => {
+              if (sheetDraggedRef.current) { sheetDraggedRef.current = false; return; }
+              setSheetSnap((s) => nextSheetSnap(s));
+            }}
+            onPointerDown={(e) => {
+              dragStartY.current = e.clientY;
+              sheetDraggedRef.current = false;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
             onPointerUp={(e) => {
               if (dragStartY.current !== null) {
                 const dy = e.clientY - dragStartY.current;
                 dragStartY.current = null;
                 if (Math.abs(dy) >= 40) {
+                  sheetDraggedRef.current = true;
                   e.preventDefault();
                   setSheetSnap((s) => sheetSnapFromDelta(s, dy, 40));
                 }
@@ -1291,11 +1386,6 @@ export default function App() {
           </button>
           <label className="search-label" htmlFor="place-search">
             {isReal ? `Search ${entries.length} real places A–Z` : 'Search public landmarks'}
-            {entries.length > 0 && (
-              <span className="progress-pill" title="Places you have visited in this browser (stored locally)">
-                {explored.filter((id) => entries.some((e) => e.id === id)).length}/{entries.length} · {exploredPercent(explored.filter((id) => entries.some((e) => e.id === id)).length, entries.length)}%
-              </span>
-            )}
           </label>
           <input
             id="place-search"
@@ -1707,44 +1797,104 @@ export default function App() {
         </section>
       )}
 
-      {mode !== 'aerial' && view === '3d' && webglOk && !sceneError && (
+      {mode === 'walk' && view === '3d' && webglOk && !sceneError && (
         <>
-          <Joystick onMove={(x, y, sprint) => sceneRef.current?.setTouchMove(x, y, sprint)} />
-          <div className="walk-buttons">
-            {mode === 'walk' ? (
-              <button onPointerDown={() => sceneRef.current?.jump()} aria-label="Jump">Jump</button>
-            ) : (
-              <button
-                onPointerDown={() => sceneRef.current?.setTouchMove(0, 1, false)}
-                onPointerUp={() => sceneRef.current?.setTouchMove(0, 0, false)}
-                aria-label="Brake"
-              >
-                Brake
-              </button>
-            )}
-            <button onClick={() => (mode === 'drive' ? sceneRef.current?.resetDrive() : sceneRef.current?.resetWalk())}>
-              {mode === 'drive' ? 'Reset to road' : 'Reset'}
-            </button>
-            <button onClick={() => toggleMode('aerial')}>Exit {mode}</button>
-          </div>
-          <p className="walk-hint">
-            {mode === 'walk'
-              ? 'Drag to look · WASD move · Shift sprint · Space jump · Esc aerial'
-              : 'W/S drive & brake · A/D steer · Shift boost · Space handbrake · R reset to road · Esc aerial'}
-          </p>
+          <Joystick onMove={(x, y, sprint) => sceneRef.current?.setTouchMove(x, y, sprint || walkSprint)} />
+          <WalkHud
+            destinationName={routeTo ? (entries.find((e) => e.id === routeTo)?.name ?? null) : null}
+            distanceM={route?.distanceM ?? null}
+            etaText={route ? formatRouteTime(route.seconds, 'walk') : null}
+            compassDeg={telemetry.headingDeg}
+            walkCamMode={telemetry.walkCamMode}
+            sprint={walkSprint}
+            paused={telemetry.paused}
+            nearestBuilding={telemetry.nearestBuilding}
+            onCycleCam={() => sceneRef.current?.cycleWalkCamera()}
+            onToggleSprint={() => {
+              const next = !walkSprint;
+              setWalkSprint(next);
+              sceneRef.current?.setTouchMove(0, 0, next);
+            }}
+            onInteract={(placeId) => {
+              const found = entries.find((e) => e.id === placeId);
+              if (found) focusEntry(found, false);
+              setPanelOpen(true);
+            }}
+            onTogglePause={() => sceneRef.current?.setSimPaused(!telemetry.paused)}
+            onReset={() => sceneRef.current?.resetWalk()}
+            onExit={() => toggleMode('aerial')}
+            onJump={() => sceneRef.current?.jump()}
+          />
         </>
       )}
-      {view === '3d' && mode === 'aerial' && !assistantOpen && !settingsOpen && !helpOpen && !welcomeOpen && !arrival && (
-        <CampusInfoWidget
-          weather={weather}
-          buildingsCount={osm?.buildings.length ?? 0}
-          roadsCount={osm?.roads.length ?? 0}
-          placesCount={entries.length}
-          environmentLabel={ENVIRONMENT_PRESETS[lighting].label}
-          isReal={isReal}
-          osmSource={osm?.sourceKind}
+
+      {mode === 'drive' && view === '3d' && webglOk && !sceneError && (
+        <DriveHud
+          speedKmh={telemetry.speedKmh}
+          gear={telemetry.gear}
+          steerAngleDeg={telemetry.steerAngleDeg}
+          batteryPct={telemetry.batteryPct}
+          isElectric={telemetry.isElectric}
+          vehicleType={telemetry.vehicleType}
+          driveCamMode={telemetry.driveCamMode}
+          compassDeg={telemetry.headingDeg}
+          paused={telemetry.paused}
+          autoFollow={telemetry.autoFollow}
+          hasRoute={Boolean(route && route.points.length >= 2)}
+          destinationName={routeTo ? (entries.find((e) => e.id === routeTo)?.name ?? null) : null}
+          distanceKm={telemetry.distanceKm}
+          onSelectVehicle={(type) => {
+            sceneRef.current?.setVehicleType(type);
+            if (VEHICLE_SPECS[type].isElectric || type === 'bicycle') setUsedGreenVehicle(true);
+          }}
+          onSelectGear={(gear) => sceneRef.current?.setDriveGear(gear)}
+          onCycleCam={() => sceneRef.current?.cycleDriveCamera()}
+          onDriveInput={(patch) => sceneRef.current?.setDriveInput(patch)}
+          onToggleAutoFollow={() => sceneRef.current?.setDriveAutoFollow(!telemetry.autoFollow)}
+          onTogglePause={() => sceneRef.current?.setSimPaused(!telemetry.paused)}
+          onReset={() => sceneRef.current?.resetDrive()}
+          onExit={() => toggleMode('aerial')}
         />
       )}
+
+      <MissionsDrawer
+        open={missionsOpen}
+        completedIds={completedMissions}
+        usedGreenVehicle={usedGreenVehicle}
+        onClose={() => setMissionsOpen(false)}
+        onLocateMission={(missionId) => {
+          const m = CAMPUS_MISSIONS.find((x) => x.id === missionId);
+          if (!m) return;
+          const match = entries.find((e) => m.match.test(e.name));
+          if (match) {
+            setView('3d');
+            focusEntry(match, true);
+            setMissionsOpen(false);
+          } else {
+            setNotice(`“${m.title}” is not in the currently loaded offline list.`);
+          }
+        }}
+        onReset={() => {
+          setCompletedMissions([]);
+          setUsedGreenVehicle(false);
+          saveCompletedMissions([]);
+        }}
+      />
+
+      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && (
+        <div className="dpad-wrap">
+          <DirectionalPad
+            compass={compass}
+            onMove={(dx, dy) => sceneRef.current?.moveFourWay(dx, dy)}
+            onReset={() => {
+              sceneRef.current?.resetCamera();
+              setCompass(sceneRef.current?.compassDeg ?? 0);
+            }}
+          />
+        </div>
+      )}
+
+      <OnboardingTutorial open={onboardingOpen} onFinish={() => setOnboardingOpen(false)} />
 
       <MobileBottomNav
         activeTab={mobileTab}
