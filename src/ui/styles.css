@@ -1050,7 +1050,7 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
 .cw-lbl { font-size: 0.62rem; color: #94a3b8; line-height: 1.15; margin-top: 0.08rem; }
 .campus-widget-meta { margin: 0.48rem 0 0; font-size: 0.66rem; color: #94a3b8; text-align: center; }
 .campus-widget-pill {
-  position: fixed; right: 0.85rem; bottom: 2.65rem; z-index: var(--av-z-widget);
+  position: fixed; right: 0.85rem; bottom: 3.45rem; z-index: var(--av-z-widget);
   display: inline-flex; align-items: center; gap: 0.35rem;
   min-height: 36px; padding: 0.35rem 0.8rem; border-radius: 999px;
   background: rgba(11, 25, 41, 0.9); color: #e0f2fe;
@@ -1096,6 +1096,7 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
   .campus-widget, .campus-widget-pill { display: none; }
   .fs-btn { display: none; }
   .panel { border-top: 2px solid #38bdf8; }
+  .notice { top: calc(7.25rem + env(safe-area-inset-top)); font-size: 0.78rem; padding: 0.42rem 0.75rem; }
 }
 @media (max-height: 480px) {
   .campus-widget, .campus-widget-pill { display: none; }
@@ -1104,6 +1105,9 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
 
 /* Immersive mode capability-aware, compact and independent of the map toolbar. */
 .xr-panel { position:fixed; right:1rem; top:76px; width:min(360px,calc(100vw - 2rem)); max-height:calc(100dvh - 100px); overflow:auto; z-index:120; padding:1rem; display:grid; gap:.65rem; color:#f8fafc; background:rgba(16,31,48,.96); backdrop-filter:blur(12px); border:1px solid rgba(56,189,248,.28); border-radius:16px; box-shadow:0 14px 40px rgba(0,0,0,.45); }
+@media (min-width: 761px) {
+  .xr-panel { right: 6.45rem; }
+}
 .xr-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .xr-panel h2,.xr-panel p { margin:0; }
 .xr-panel h2 { font-size:1.1rem; color:#f8fafc; }
