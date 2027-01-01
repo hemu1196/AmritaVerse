@@ -1,3 +1,13 @@
+## [9.2.0] — 2027-01-01 (Campus Reality — Complete Signature Landmarks)
+- **5 New Full-Envelope, Exact-OSM-Footprint Landmark GLBs (`pipeline/build_v92_landmarks.py`):**
+  - `central-library-complete.glb` (`1,036 KB`, `12,759` tris, `way/380702790`): exact 43-vertex polygon, ivory/cream masonry, 3-floor recessed window bays w/ sills, cornice bands, terracotta coping, **integrated copper patina dome + 16 glazed clerestory bays + lantern + brass finial**.
+  - `asb-complete.glb` (`740 KB`, `9,310` tris, `way/380829759`): exact 8-vertex polygon, **vertical concrete brise-soleil fins**, peach masonry, terracotta parapet & OBB-centered embedded PNG rooftop solar array.
+  - `cir-complete.glb` (`666 KB`, `8,524` tris, `way/380829757`): exact 20-vertex polygon, **continuous mullioned curtain-wall glazing**, terracotta trim & **axis-aligned central pitched glazed skylight atrium**.
+  - `auditorium-complete.glb` (`430 KB`, `5,478` tris, `way/380829758`): exact 4-vertex monumental pilaster hall & **22-segment ribbed standing-seam metal barrel vault**.
+  - `main-canteen-complete.glb` (`95 KB`, `1,072` tris, `way/546394562`): exact 10-vertex shaded dining hall, continuous glazed veranda, **Mangalore terracotta hipped roof PNG** & glazed hipped clerestory lantern.
+- **Zero-Duplicate Replacement (`src/scene/fullArchitecture.ts`, `src/scene/osmWorld.ts`):** Added all 5 IDs to `FULL_EXTERIOR_IDS`, prevented `terraRoofBatch` duplication on `special` buildings, and cleanly disabled superseded crown/vault/atrium GLBs (`central-library-crown`, `auditorium-vault`, `cir-atrium`).
+- **Docs & Cache:** Added [docs/v9.2-campus-reality-audit.md](docs/v9.2-campus-reality-audit.md) (Copernicus DEM vs SRTM evaluation, Meshopt/Draco/LOD optimization plan), bumped `package.json` → `9.2.0`, and `public/sw.js` → `amritaverse-v9.2.0`.
+
 # v9.1.0 — architectural realism (review)
 
 - Original Blender full exterior assets for AB-1, AB-2 and AB-3 on bundled OSM footprints.

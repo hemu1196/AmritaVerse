@@ -1,6 +1,466 @@
 {
-  "version": "9.1.0",
+  "version": "9.2.0",
   "models": [
+    {
+      "id": "landmark/main-canteen-complete",
+      "name": "Main Canteen \u2014 Shaded Dining Hall & Mangalore Hipped Roof",
+      "file": "models/landmarks/main-canteen-complete.glb",
+      "enabled": true,
+      "buildingId": "way/546394562",
+      "replacesNames": [
+        "building-shell-way/546394562",
+        "building-details-way/546394562"
+      ],
+      "footprint": [
+        [
+          419.412,
+          381.655
+        ],
+        [
+          420.001,
+          388.026
+        ],
+        [
+          425.603,
+          388.026
+        ],
+        [
+          433.813,
+          396.099
+        ],
+        [
+          445.497,
+          396.055
+        ],
+        [
+          452.266,
+          388.416
+        ],
+        [
+          451.873,
+          377.785
+        ],
+        [
+          445.89,
+          370.836
+        ],
+        [
+          433.519,
+          370.836
+        ],
+        [
+          424.827,
+          381.077
+        ]
+      ],
+      "centerLocal": {
+        "x": 435.27,
+        "z": 383.88
+      },
+      "rotationY": 0.0,
+      "heightM": 11.5,
+      "bytes": 97780,
+      "vertices": 3216,
+      "triangles": 1072,
+      "status": "live-integrated (complete dining hall envelope with embedded terracotta clay-tile PNG & hipped clerestory lantern)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
+    {
+      "id": "academic/auditorium-complete",
+      "name": "Auditorium \u2014 Monumental Pilaster Hall & Ribbed Barrel Vault",
+      "file": "models/academic/auditorium-complete.glb",
+      "enabled": true,
+      "buildingId": "way/380829758",
+      "replacesNames": [
+        "building-shell-way/380829758",
+        "building-details-way/380829758"
+      ],
+      "footprint": [
+        [
+          292.197,
+          -148.612
+        ],
+        [
+          330.271,
+          -151.837
+        ],
+        [
+          339.06,
+          -50.216
+        ],
+        [
+          301.565,
+          -46.991
+        ]
+      ],
+      "centerLocal": {
+        "x": 315.77,
+        "z": -99.41
+      },
+      "rotationY": 0.0,
+      "heightM": 19.4,
+      "bytes": 440676,
+      "vertices": 16434,
+      "triangles": 5478,
+      "status": "live-integrated (complete hall with standing-seam barrel vault PNG & structural ribs)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
+    {
+      "id": "academic/cir-complete",
+      "name": "CIR \u2014 Corporate Curtain-Wall Envelope & Pitched Skylight Atrium",
+      "file": "models/academic/cir-complete.glb",
+      "enabled": true,
+      "buildingId": "way/380829757",
+      "replacesNames": [
+        "building-shell-way/380829757",
+        "building-details-way/380829757"
+      ],
+      "footprint": [
+        [
+          209.608,
+          -213.917
+        ],
+        [
+          208.144,
+          -231.786
+        ],
+        [
+          226.597,
+          -234.421
+        ],
+        [
+          227.187,
+          -229.74
+        ],
+        [
+          249.734,
+          -231.497
+        ],
+        [
+          249.439,
+          -235.589
+        ],
+        [
+          267.892,
+          -237.935
+        ],
+        [
+          269.65,
+          -219.488
+        ],
+        [
+          278.439,
+          -219.777
+        ],
+        [
+          280.481,
+          -203.965
+        ],
+        [
+          272.576,
+          -202.497
+        ],
+        [
+          275.207,
+          -182.883
+        ],
+        [
+          257.344,
+          -180.536
+        ],
+        [
+          258.524,
+          -168.238
+        ],
+        [
+          229.523,
+          -165.013
+        ],
+        [
+          228.06,
+          -177.312
+        ],
+        [
+          212.829,
+          -176.433
+        ],
+        [
+          211.071,
+          -195.759
+        ],
+        [
+          201.113,
+          -194.302
+        ],
+        [
+          199.366,
+          -213.039
+        ]
+      ],
+      "centerLocal": {
+        "x": 240.64,
+        "z": -205.71
+      },
+      "rotationY": 0.0,
+      "heightM": 21.0,
+      "bytes": 682016,
+      "vertices": 25572,
+      "triangles": 8524,
+      "status": "live-integrated (complete 20-vertex corporate envelope with continuous mullioned glazing & atrium)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
+    {
+      "id": "academic/asb-complete",
+      "name": "Amrita School of Business \u2014 Brise-Soleil Envelope & Solar Array",
+      "file": "models/academic/asb-complete.glb",
+      "enabled": true,
+      "buildingId": "way/380829759",
+      "replacesNames": [
+        "building-shell-way/380829759",
+        "building-details-way/380829759"
+      ],
+      "footprint": [
+        [
+          206.976,
+          -120.502
+        ],
+        [
+          251.197,
+          -125.183
+        ],
+        [
+          256.176,
+          -71.009
+        ],
+        [
+          253.25,
+          -71.587
+        ],
+        [
+          254.418,
+          -63.092
+        ],
+        [
+          245.05,
+          -62.514
+        ],
+        [
+          244.165,
+          -70.709
+        ],
+        [
+          212.25,
+          -66.317
+        ]
+      ],
+      "centerLocal": {
+        "x": 240.44,
+        "z": -81.36
+      },
+      "rotationY": 0.0,
+      "heightM": 16.4,
+      "bytes": 757532,
+      "vertices": 27930,
+      "triangles": 9310,
+      "status": "live-integrated (distinct vertical concrete fins, sandstone/peach masonry & embedded solar PNG)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
+    {
+      "id": "academic/central-library-complete",
+      "name": "Central Library \u2014 Complete 43-Vertex Envelope & Copper Dome",
+      "file": "models/academic/central-library-complete.glb",
+      "enabled": true,
+      "buildingId": "way/380702790",
+      "replacesNames": [
+        "building-shell-way/380702790",
+        "building-details-way/380702790"
+      ],
+      "footprint": [
+        [
+          -106.294,
+          -120.435
+        ],
+        [
+          -82.579,
+          -124.249
+        ],
+        [
+          -80.821,
+          -110.773
+        ],
+        [
+          -77.01,
+          -111.651
+        ],
+        [
+          -78.768,
+          -125.417
+        ],
+        [
+          -62.663,
+          -127.474
+        ],
+        [
+          -60.61,
+          -113.708
+        ],
+        [
+          -57.094,
+          -114.876
+        ],
+        [
+          -58.557,
+          -128.052
+        ],
+        [
+          -36.01,
+          -131.866
+        ],
+        [
+          -32.199,
+          -107.559
+        ],
+        [
+          -46.263,
+          -105.213
+        ],
+        [
+          -45.378,
+          -100.821
+        ],
+        [
+          -36.895,
+          -94.961
+        ],
+        [
+          -43.042,
+          -88.222
+        ],
+        [
+          -42.452,
+          -83.252
+        ],
+        [
+          -28.978,
+          -84.708
+        ],
+        [
+          -25.463,
+          -60.112
+        ],
+        [
+          -48.316,
+          -57.477
+        ],
+        [
+          -49.484,
+          -64.215
+        ],
+        [
+          -57.094,
+          -62.747
+        ],
+        [
+          -56.221,
+          -53.963
+        ],
+        [
+          -50.947,
+          -49.571
+        ],
+        [
+          -50.871,
+          -48.259
+        ],
+        [
+          -50.805,
+          -46.935
+        ],
+        [
+          -55.041,
+          -42.543
+        ],
+        [
+          -58.667,
+          -42.121
+        ],
+        [
+          -63.842,
+          -41.509
+        ],
+        [
+          -69.028,
+          -45.256
+        ],
+        [
+          -69.105,
+          -47.569
+        ],
+        [
+          -66.473,
+          -50.738
+        ],
+        [
+          -63.667,
+          -52.973
+        ],
+        [
+          -64.999,
+          -61.58
+        ],
+        [
+          -72.621,
+          -60.112
+        ],
+        [
+          -72.031,
+          -53.963
+        ],
+        [
+          -95.168,
+          -50.449
+        ],
+        [
+          -98.094,
+          -73.578
+        ],
+        [
+          -85.505,
+          -75.335
+        ],
+        [
+          -86.673,
+          -81.495
+        ],
+        [
+          -93.115,
+          -86.766
+        ],
+        [
+          -88.136,
+          -94.082
+        ],
+        [
+          -89.021,
+          -99.064
+        ],
+        [
+          -103.073,
+          -97.596
+        ]
+      ],
+      "centerLocal": {
+        "x": -64.16,
+        "z": -80.77
+      },
+      "rotationY": 0.0,
+      "heightM": 27.78,
+      "bytes": 1036532,
+      "vertices": 38277,
+      "triangles": 12759,
+      "status": "live-integrated (complete library envelope with embedded copper patina & terracotta PNGs)",
+      "license": "Original AmritaVerse asset (MIT; OSM ODbL footprint)"
+    },
     {
       "id": "academic/ab1-complete",
       "name": "Academic Block 1 - School of Engineering \u2014 full exterior",
@@ -375,7 +835,7 @@
       "id": "academic/library-crown",
       "name": "Central Library Copper Dome, Clerestory Drum & Lantern",
       "file": "models/academic/central-library-crown.glb",
-      "enabled": true,
+      "enabled": false,
       "replacesName": "procedural-library-dome",
       "centerLocal": {
         "x": -64.16,
@@ -386,14 +846,14 @@
       "bytes": 251028,
       "vertices": 8700,
       "triangles": 2900,
-      "status": "live-integrated (snaps to real OSM interior roof anchor; embedded copper patina PNG)",
+      "status": "superseded-by academic/central-library-complete",
       "license": "Original AmritaVerse asset (MIT)"
     },
     {
       "id": "academic/auditorium-vault",
       "name": "Auditorium Ribbed Standing-Seam Barrel Vault & Glazed Gables",
       "file": "models/academic/auditorium-vault.glb",
-      "enabled": true,
+      "enabled": false,
       "replacesName": "procedural-auditorium-roof",
       "centerLocal": {
         "x": 315.77,
@@ -404,14 +864,14 @@
       "bytes": 150936,
       "vertices": 5388,
       "triangles": 1796,
-      "status": "live-integrated (snaps to real OSM roof anchor; embedded metal + terracotta PNGs)",
+      "status": "superseded-by academic/auditorium-complete",
       "license": "Original AmritaVerse asset (MIT)"
     },
     {
       "id": "academic/cir-atrium",
       "name": "CIR Pitched Glazed Skylight Atrium",
       "file": "models/academic/cir-atrium.glb",
-      "enabled": true,
+      "enabled": false,
       "replacesName": "procedural-cir-atrium",
       "centerLocal": {
         "x": 240.64,
@@ -422,7 +882,7 @@
       "bytes": 32128,
       "vertices": 1062,
       "triangles": 354,
-      "status": "live-integrated (snaps to real OSM roof anchor; replaces procedural skylight)",
+      "status": "superseded-by academic/cir-complete",
       "license": "Original AmritaVerse asset (MIT)"
     },
     {
