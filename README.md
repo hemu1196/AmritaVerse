@@ -1,12 +1,14 @@
-> **v12.0 — Ultimate Campus Experience:** Unified Draco-compressed `campus.glb` (`2.5 MB`, `129` named nodes including **AB-4**, real Open-Meteo elevation), **`8,395` real instanced trees**, **`289` glowing streetlights**, Living Campus agents & Eco Layer, procedural Web Audio spatial ambience, **−45.5% desktop / −48.6% mobile draw calls** (`240` / `128`), **168/168 tests**, **0 vulnerabilities**. See [visual quality report](docs/v12-visual-quality-report.md) and [performance report](docs/v12-performance-report.md).
+> **v12.1 — Grand Welcome & Immersive Campus Simulator:** Full-screen **Grand Welcome** (`Begin Your Journey` + `One Campus. Endless Experiences.` showcase + 6 experience launchers), simplified **Explore Campus** search & `About This Model` details, compact **`© Credits`** popover, **6-item minimal menu**, animated **student avatar walking** (3 cameras), **6-vehicle driving simulation** (4 cameras, `P/R/N/D`, EV battery %, touch pedals), **Campus Missions**, **AI simulation commands**, unified **canonical building name audit**, and **184+ passing tests** with **0 vulnerabilities**.
 
 # AmritaVerse
 
-**Explore Your Campus Beyond Reality.**
+**Explore Your Campus Beyond Reality**
 
-An immersive 3D campus exploration and intelligent navigation experience for Amrita Vishwa Vidyapeetham, Coimbatore (Ettimadai). Independent student project — not official. Approximations are labelled in-app.
+*Immersive Smart Campus & Educational Digital Twin* for Amrita Vishwa Vidyapeetham, Coimbatore (Ettimadai).
 
-**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse
+**Designed & Developed by Hemachandra Pinjala** · B.Tech Computer Science & Engineering · Amrita Vishwa Vidyapeetham · 2024–2028. Independent student project — not an official university platform.
+
+**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse · **Building Name Audit:** [docs/building-name-audit.md](docs/building-name-audit.md)
 
 ## Latest: v11.0.0 (2027-01-02)
 - **Architectural Upgrades:** `ab1-wing-roofs.glb` (`58.2 KB`, 6-wing terracotta pitched roofs + eaves + ridge caps + solar strips atop AB-1) & `vasishta-roof.glb` (`9.8 KB`, snug terracotta hipped roof + ridge clerestory monitor atop Vasishta Bhavanam), bringing live GLBs to **`14`** (`7.37 MB` / `96,682` tris, all 23 GLBs validated).
