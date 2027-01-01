@@ -111,6 +111,12 @@ def main() -> None:
 
                 # 2. Real pointer drag test on mobile 390x844
                 if label == "390x844":
+                    skip_btn = pg.locator(".onb-skip")
+                    if skip_btn.count() > 0:
+                        skip_btn.click()
+                        time.sleep(0.25)
+                    pg.locator(".mobile-bottom-nav button").first.click()
+                    time.sleep(0.35)
                     handle = pg.locator(".sheet-handle-btn").bounding_box()
                     if handle:
                         cx = handle["x"] + handle["width"] / 2
@@ -128,8 +134,22 @@ def main() -> None:
 
                 # 3. Core flows + keyboard Escape on desktop 1280x800
                 if label == "1280x800":
+                    # Wait briefly for first-time onboarding tutorial to appear
+                    onb_shown = False
+                    for _ in range(15):
+                        if pg.locator(".onb-card").count() > 0:
+                            onb_shown = True
+                            break
+                        time.sleep(0.2)
+                    print(f"  ONBOARDING_TEST: shown={onb_shown}", flush=True)
+                    if not onb_shown:
+                        failures.append("First-time onboarding tutorial did not appear")
+                    else:
+                        pg.locator(".onb-skip").click()
+                        time.sleep(0.25)
+
                     pg.screenshot(path=str(OUT / "v61_desktop_1280.png"), timeout=60000)
-                    pg.evaluate("() => { const b = [...document.querySelectorAll('.topbar button')].find(x => x.textContent?.includes('More')); b?.click(); }")
+                    pg.evaluate("() => { const b = [...document.querySelectorAll('.topbar button')].find(x => x.getAttribute('aria-label') === 'Menu'); b?.click(); }")
                     time.sleep(0.25)
                     menu_open = pg.locator(".more-menu").count() > 0
                     pg.keyboard.press("Escape")
@@ -139,7 +159,9 @@ def main() -> None:
                     if not (menu_open and menu_closed):
                         failures.append("Escape menu dismissal check failed")
 
-                    # Search flow
+                    # Search flow (drawer starts closed by default for full-screen campus)
+                    pg.locator(".topbar-search-btn").click()
+                    time.sleep(0.25)
                     pg.fill("#place-search", "Library")
                     time.sleep(0.2)
                     n_res = pg.locator(".results .result").count()

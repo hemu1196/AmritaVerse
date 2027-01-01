@@ -1135,3 +1135,104 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
 .xr-controls {display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;}
 .xr-controls button {flex:1 1 auto;min-height:40px;font-size:.8rem;}
 .xr-label {width:100%;font-size:.8rem;color:var(--explore-accent);text-align:center;}
+
+/* Compact 4-direction campus movement pad (Aerial pan / Walk step / Drive nudge) */
+.dpad-wrap { position: fixed; right: 1rem; bottom: 2.95rem; z-index: 32; }
+.dpad-wrap-walk { bottom: 14.1rem; }
+.dpad {
+  display: grid; grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px);
+  gap: 3px; padding: 5px; border-radius: 16px;
+  background: color-mix(in srgb, var(--explore-panel) 92%, transparent);
+  border: 1px solid var(--explore-border); backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(4, 12, 24, 0.42);
+}
+.dpad button {
+  min-height: 0; padding: 0; border-radius: 10px;
+  border: 1px solid var(--explore-border); background: var(--explore-surface);
+  color: #f8fafc; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  display: grid; place-items: center;
+}
+.dpad button:hover { border-color: var(--explore-accent); color: var(--explore-accent); }
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-center { grid-column: 2; grid-row: 2; color: var(--explore-accent); }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
+@media (max-width: 760px) {
+  .dpad-wrap { right: 0.65rem; bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .dpad-wrap-walk { bottom: calc(16.2rem + env(safe-area-inset-bottom)); }
+  .dpad { grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); }
+  .panel-open .dpad-wrap { display: none !important; }
+}
+@media (max-height: 480px) {
+  .dpad-wrap { right: 4.1rem; bottom: 0.55rem; }
+  .dpad-wrap-walk { right: 9.2rem; bottom: 0.55rem; }
+  .dpad { grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); padding: 4px; }
+  .map-controls .inclination { display: none; }
+}
+.photo-mode-on .dpad-wrap, .photo-mode-on .dpad, .photo-mode-on .disclaimer, .photo-mode-on .prototype-badge { display: none !important; }
+
+/* 3-region floating top navigation bar */
+.topbar-left, .topbar-center, .topbar-right {
+  display: flex; align-items: center; gap: 0.42rem; flex-shrink: 0;
+}
+.topbar-search-btn {
+  display: inline-flex; align-items: center; gap: 0.32rem;
+  min-height: 34px; padding: 0.28rem 0.72rem; border-radius: 999px;
+  background: rgba(20, 43, 61, 0.9); color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.28); font-size: 0.8rem; font-weight: 600;
+}
+.topbar-search-btn:hover, .topbar-search-btn.active {
+  border-color: var(--explore-accent); color: #fff; background: var(--explore-primary);
+}
+.topbar-center .segmented {
+  background: rgba(30, 52, 72, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  display: flex; border-radius: 999px; padding: 2px; flex-shrink: 0;
+}
+.topbar-center .segmented button {
+  border: 0; background: transparent; color: #dce8ff;
+  min-height: 34px; padding: 0.25rem 0.72rem; font-size: 0.8rem; font-weight: 600;
+  white-space: nowrap;
+}
+.topbar-center .segmented button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.topbar-center .segmented button.active {
+  background: var(--explore-primary); color: #fff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+}
+.sound-btn {
+  display: inline-grid; place-items: center;
+  min-width: 36px; min-height: 36px; padding: 0; border-radius: 999px;
+}
+.sound-btn.active {
+  background: var(--explore-primary); border-color: var(--explore-accent); color: #fff;
+}
+@media (max-width: 1120px), (max-height: 480px) {
+  .desktop-only-sound { display: none !important; }
+  .topbar-center .segmented button { min-height: 36px; padding: 0.22rem 0.58rem; font-size: 0.78rem; }
+}
+.help-credits {
+  margin: 0.5rem 0 0; font-size: 0.78rem; line-height: 1.45; color: #94a3b8;
+}
+
+/* Categorized Menu sections */
+.menu-section-lbl {
+  font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--explore-accent); padding: 0.35rem 0.55rem 0.1rem; opacity: 0.9;
+}
+
+/* Interactive 10-lesson Onboarding Tutorial */
+.onb-backdrop { position: fixed; inset: 0; z-index: 160; pointer-events: auto; background: rgba(4, 12, 24, 0.45); display: grid; place-items: end center; padding: 1.25rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
+.onb-backdrop:has(.onb-spotlight) { background: transparent; }
+.onb-spotlight { position: fixed; border-radius: 14px; border: 2px solid var(--explore-accent); box-shadow: 0 0 0 9999px rgba(4, 12, 24, 0.56), 0 0 24px var(--explore-accent); pointer-events: none; transition: all 0.25s ease; }
+.onb-card { position: relative; z-index: 161; width: min(440px, calc(100vw - 2rem)); padding: 1.15rem 1.2rem; border-radius: 18px; background: color-mix(in srgb, var(--explore-panel) 97%, transparent); border: 1px solid var(--explore-accent); color: #f8fafc; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55); display: grid; gap: 0.65rem; }
+.onb-progress { display: flex; align-items: center; gap: 0.65rem; font-size: 0.78rem; font-weight: 700; color: var(--explore-accent); }
+.onb-bar { flex: 1; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.28); overflow: hidden; }
+.onb-bar > span { display: block; height: 100%; background: var(--explore-accent); transition: width 0.25s ease; }
+.onb-skip { background: transparent; border: none; color: #cbd5e1; font-size: 0.78rem; cursor: pointer; min-height: 28px; padding: 0 0.35rem; }
+.onb-card h2 { margin: 0; font-size: 1.12rem; color: #f8fafc; }
+.onb-card p { margin: 0; font-size: 0.9rem; line-height: 1.45; color: #cbd5e1; }
+.onb-actions { display: flex; justify-content: space-between; gap: 0.6rem; margin-top: 0.25rem; }
+.onb-actions button { min-height: 40px; padding: 0 1rem; border-radius: 12px; border: 1px solid var(--explore-border); background: var(--explore-surface); color: #f8fafc; font-weight: 600; cursor: pointer; }
+.onb-actions button.primary { background: var(--explore-primary); border-color: var(--explore-accent); }
+.onb-actions button:disabled { opacity: 0.45; cursor: not-allowed; }

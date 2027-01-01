@@ -1522,6 +1522,36 @@ export class CampusScene {
 
   setWindEnabled(enabled: boolean): void { this.windEnabled = enabled; }
 
+  /** Compact four-direction movement control across Aerial, Walk, and Drive modes. */
+  moveFourWay(dx: number, dy: number): void {
+    if (this.mode === 'aerial') {
+      const step = Math.max(24, this.radius * 0.14);
+      const fwdX = -Math.sin(this.azimuth), fwdZ = -Math.cos(this.azimuth);
+      const rgtX = Math.cos(this.azimuth), rgtZ = -Math.sin(this.azimuth);
+      const nx = this.orbitTarget.x + (fwdX * -dy + rgtX * dx) * step;
+      const nz = this.orbitTarget.z + (fwdZ * -dy + rgtZ * dx) * step;
+      this.orbitTarget.x = THREE.MathUtils.clamp(nx, this.bounds.minX - 200, this.bounds.maxX + 200);
+      this.orbitTarget.z = THREE.MathUtils.clamp(nz, this.bounds.minZ - 200, this.bounds.maxZ + 200);
+      return;
+    }
+    if (this.mode === 'walk') {
+      const step = 8.0;
+      const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+      this.player.x += (-sin * -dy + cos * dx) * step;
+      this.player.z += (-cos * -dy - sin * dx) * step;
+      if (this.osm) {
+        const res = resolvePolygonCollisions({ x: this.player.x, z: this.player.z, radius: 0.45 }, this.osm.buildings, this.bounds);
+        this.player.x = res.x;
+        this.player.z = res.z;
+      }
+      this.player.y = this.getGroundHeight(this.player.x, this.player.z) + EYE_HEIGHT;
+      return;
+    }
+    // Drive mode: pulse velocity or steering cleanly
+    this.carSpeed = THREE.MathUtils.clamp(this.carSpeed + -dy * 6.0, -6, 20);
+    this.carHeading -= dx * 0.22;
+  }
+
   getTrainDistanceToPlayer(): number {
     const p = this.getPlayerPosition();
     return this.authorized ? this.authorized.getTrainDistanceTo(p.x, p.z) : 300;
