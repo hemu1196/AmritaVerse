@@ -42,6 +42,12 @@ Kept in `public/models/academic/` as offline-staged architectural references / B
 
 Mapped outline: OSM way 128964693 (ODbL); wall form illustrative. Terrain, residence facade embellishments, planting and AR miniature are original procedural geometry; no new third-party models or benchmark assets. Terrain is not DEM-derived.
 
+## v12.0 Authorized Campus Integration (2027-01-02)
+- `public/authorized/models/campus.glb` (`2.5 MB`, `354,543` tris, `129` nodes, `42` PBR materials, `KHR_draco_mesh_compression`) and `public/authorized/data/{campus_meta,trees,streetlamps,walk_graph}.json` were integrated from the user-supplied local copy of `IDEA-Amrita/Amrita-3D-Map` (`/Users/hemachandra/Downloads/Amrita-3D-Map-main`, commit `de263b05757765669e77d50065d69429b7131c22`) per the project owner's explicit statement that permission was obtained from the maintainers. Note: the upstream repository does not yet include a `LICENSE` file.
+- Full upstream attributions retained: `IDEA-Amrita/Amrita-3D-Map`, © OpenStreetMap contributors (ODbL), Overture Maps, and Open-Meteo elevation.
+- `public/draco/{draco_decoder.wasm,draco_decoder.js,draco_wasm_wrapper.js}` copied from `node_modules/three/examples/jsm/libs/draco/gltf/` (Google Draco Apache 2.0 via Three.js MIT).
+- Original AmritaVerse GLBs in `public/models/` (MIT) remain intact as graceful fallback.
+
 ## v11.0 Additions (2027-01-02)
 - `public/models/academic/ab1-wing-roofs.glb`: Original AmritaVerse asset (MIT) built by `pipeline/build_v11_campus.py` from `way/380925364` (© OSM contributors, ODbL). Zero reference assets reused.
 - `public/models/landmarks/vasishta-roof.glb`: Original AmritaVerse asset (MIT) built by `pipeline/build_v11_campus.py` from `way/380829425` (© OSM contributors, ODbL). Zero reference assets reused.
