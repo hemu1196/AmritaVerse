@@ -1,6 +1,40 @@
 {
-  "version": "5.4.1",
+  "version": "7.1.0",
   "models": [
+    {
+      "id": "infrastructure/main-entrance",
+      "name": "Amrita Main Entrance Welcome Pavilion (photo-inspired approx.)",
+      "file": "models/infrastructure/main-entrance.glb",
+      "enabled": true,
+      "centerLocal": {
+        "x": 66.5,
+        "z": 491.5
+      },
+      "rotationY": -0.35,
+      "heightM": 10.68,
+      "bytes": 71312,
+      "vertices": 2448,
+      "triangles": 816,
+      "status": "live-integrated (original GLB w/ embedded terracotta clay-tile PNG; conceptual public exterior)",
+      "license": "Original AmritaVerse asset (MIT)"
+    },
+    {
+      "id": "railway/passenger-train",
+      "name": "Original Articulated Passenger Train (demo simulation)",
+      "file": "models/railway/passenger-train.glb",
+      "enabled": false,
+      "centerLocal": {
+        "x": 43.0,
+        "z": 507.9
+      },
+      "rotationY": 0.0,
+      "heightM": 5.07,
+      "bytes": 268948,
+      "vertices": 10128,
+      "triangles": 3376,
+      "status": "dynamically loaded & animated along real OSM railway in src/scene/hero.ts",
+      "license": "Original AmritaVerse asset (MIT)"
+    },
     {
       "id": "landmark/pool-pavilion",
       "name": "Amrita Aquatic Pavilion",

@@ -1072,6 +1072,25 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
   border: 1px solid rgba(56, 189, 248, 0.24);
   color: #cbd5e1;
 }
+.bookmark-caption, .notice {
+  background: rgba(11, 25, 41, 0.92);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  box-shadow: 0 12px 28px rgba(4, 12, 24, 0.45);
+  backdrop-filter: blur(12px);
+}
+.bookmark-caption button, .notice button {
+  background: rgba(30, 52, 72, 0.9);
+  color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.bookmark-caption button:hover, .notice button:hover {
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+.tour {
+  bottom: 2.95rem;
+}
 
 @media (max-width: 760px) {
   .campus-widget, .campus-widget-pill { display: none; }

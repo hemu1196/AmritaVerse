@@ -78,24 +78,56 @@ function facadeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Refined architectural-slate asphalt with subtle aggregate weathering. */
+/** Dark-charcoal architectural asphalt PBR texture with subtle aggregate & tire-wear tracks. */
 function asphaltTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#5c6670'; // crisp sunlit slate-grey asphalt (matches REF-01..09)
+  g.fillStyle = '#3b424a'; // realistic weathered dark-slate asphalt
   g.fillRect(0, 0, 256, 256);
   const rand = mulberry32(777);
-  for (let i = 0; i < 4800; i++) {
-    const v = 78 + Math.floor(rand() * 34);
-    g.fillStyle = `rgb(${v},${v + 5},${v + 10})`;
-    g.fillRect(rand() * 256, rand() * 256, 1.8, 1.8);
+  // Subtle longitudinal tire-track polish along U=0.28 and U=0.72
+  for (const cx of [72, 184]) {
+    const grad = g.createLinearGradient(cx - 28, 0, cx + 28, 0);
+    grad.addColorStop(0, 'rgba(38,44,50,0)');
+    grad.addColorStop(0.5, 'rgba(26,31,37,0.34)');
+    grad.addColorStop(1, 'rgba(38,44,50,0)');
+    g.fillStyle = grad;
+    g.fillRect(cx - 28, 0, 56, 256);
   }
-  for (let i = 0; i < 12; i++) {
-    g.fillStyle = `rgba(62,70,78,${0.08 + rand() * 0.12})`;
+  // Fine mineral aggregate speckle
+  for (let i = 0; i < 6500; i++) {
+    const v = 46 + Math.floor(rand() * 38);
+    g.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
+    g.fillRect(rand() * 256, rand() * 256, 1.5, 1.5);
+  }
+  // Subtle weathered patches
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(34,39,45,${0.12 + rand() * 0.14})`;
     g.beginPath();
-    g.ellipse(rand() * 256, rand() * 256, 20 + rand() * 44, 12 + rand() * 24, rand() * 3, 0, Math.PI * 2);
+    g.ellipse(rand() * 256, rand() * 256, 18 + rand() * 38, 10 + rand() * 24, rand() * 3, 0, Math.PI * 2);
     g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Procedural crushed-granite railway ballast texture. */
+function ballastTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#6f6556';
+  g.fillRect(0, 0, 256, 256);
+  const rand = mulberry32(9191);
+  for (let i = 0; i < 5500; i++) {
+    const v = 86 + Math.floor(rand() * 68);
+    g.fillStyle = `rgb(${v},${Math.round(v * 0.91)},${Math.round(v * 0.78)})`;
+    const s = 1.4 + rand() * 2.2;
+    g.fillRect(rand() * 256, rand() * 256, s, s);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -379,82 +411,99 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       );
     }
   };
+  const isApproachRoad = (name?: string) => Boolean(name && /main road|ettimadai/i.test(name));
   for (const road0 of data.roads) {
     const road = { ...road0, points: smoothRoadPoints(road0.points) };
     const isPath = !road.drivable;
-    const main = road.drivable && road.width >= 6;
+    const approach = isApproachRoad(road.name);
+    const main = road.drivable && (road.width >= 6 || approach);
+    const halfW = approach ? Math.max(road.width / 2, 4.0) : road.width / 2;
     for (let i = 0; i < road.points.length - 1; i++) {
       const a = road.points[i];
       const b = road.points[i + 1];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (len < 0.2) continue;
       if (!isPath) {
-        casing.setColor('#9fa5a8');
-        ribbon(casing, a, b, road.width / 2 + 0.48, 0.07);
-        // Refined concrete kerbs everywhere; crisp black/white kerbs ONLY near
-        // the AB-1 ceremonial approach road (eliminates harsh zebra noise).
+        // Subtle compacted soil/gravel road shoulder blending asphalt smoothly into grass
+        casing.setColor('#7b7466');
+        ribbon(casing, a, b, halfW + (main ? 0.72 : 0.42), 0.068);
+        // Black-and-white ceremonial kerbs near AB-1 & entrance approach road only
         const ab1Zone = data.buildings.find((bb) => isAcademicBlockOne(bb.name));
-        const nearAb1 = ab1Zone && Math.hypot((a.x + b.x) / 2 - ab1Zone.centroid.x, (a.z + b.z) / 2 - ab1Zone.centroid.z) < 165;
-        if (main && nearAb1) {
+        const mx = (a.x + b.x) / 2;
+        const mz = (a.z + b.z) / 2;
+        const nearAb1 = ab1Zone && Math.hypot(mx - ab1Zone.centroid.x, mz - ab1Zone.centroid.z) < 165;
+        const nearEntrance = Math.hypot(mx - 45, mz - 505) < 95;
+        if (main && (nearAb1 || nearEntrance)) {
           const ux = (b.x - a.x) / len;
           const uz = (b.z - a.z) / len;
-          for (let d = 0; d < len; d += 3.2) {
-            const segLen = Math.min(3.2, len - d);
+          for (let d = 0; d < len; d += 3.0) {
+            const segLen = Math.min(3.0, len - d);
             const p1 = { x: a.x + ux * d, z: a.z + uz * d };
             const p2 = { x: a.x + ux * (d + segLen), z: a.z + uz * (d + segLen) };
-            kerbs.setColor(Math.floor(d / 3.2) % 2 ? '#3a3d40' : '#ece8dc');
-            ribbon(kerbs, p1, p2, 0.2, 0.16, road.width / 2 + 0.2);
-            ribbon(kerbs, p1, p2, 0.2, 0.16, -(road.width / 2 + 0.2));
+            kerbs.setColor(Math.floor(d / 3.0) % 2 ? '#2c3035' : '#e5dfd2');
+            ribbon(kerbs, p1, p2, 0.18, 0.165, halfW + 0.18);
+            ribbon(kerbs, p1, p2, 0.18, 0.165, -(halfW + 0.18));
           }
-        } else {
-          kerbs.setColor('#d8d4c8');
-          ribbon(kerbs, a, b, 0.17, 0.15, road.width / 2 + 0.17);
-          ribbon(kerbs, a, b, 0.17, 0.15, -(road.width / 2 + 0.17));
+        } else if (main) {
+          kerbs.setColor('#b6b1a6');
+          ribbon(kerbs, a, b, 0.16, 0.15, halfW + 0.16);
+          ribbon(kerbs, a, b, 0.16, 0.15, -(halfW + 0.16));
         }
-        // Subtle sidewalks on main roads.
+        // Subtle paved sidewalks along main roads
         if (main) {
-          sidewalks.setColor('#cec8b8');
-          ribbon(sidewalks, a, b, 1.0, 0.125, road.width / 2 + 1.4);
-          ribbon(sidewalks, a, b, 1.0, 0.125, -(road.width / 2 + 1.4));
+          sidewalks.setColor('#ada79a');
+          ribbon(sidewalks, a, b, 0.95, 0.125, halfW + 1.28);
+          ribbon(sidewalks, a, b, 0.95, 0.125, -(halfW + 1.28));
         }
       }
-      // Asphalt tint via vertex colour multiplied by slate-grey weathering texture.
-      surface.setColor(isPath ? '#c9b38f' : main ? '#f5f7f9' : '#e6e9ec');
-      ribbon(surface, a, b, road.width / 2, isPath ? 0.085 : 0.12);
+      // Differentiated surface tint: crisp dark charcoal for major roads, slightly warmer grey internally, warm laterite/concrete for footpaths
+      surface.setColor(isPath ? '#b8a68a' : approach ? '#d8dce0' : main ? '#e6eaee' : '#f2f4f6');
+      ribbon(surface, a, b, halfW, isPath ? 0.088 : 0.126);
       if (i > 0) {
-        surface.setColor(isPath ? '#c9b38f' : main ? '#f5f7f9' : '#e6e9ec');
-        jointDisc(surface, a, road.width / 2, isPath ? 0.085 : 0.12);
+        surface.setColor(isPath ? '#b8a68a' : approach ? '#d8dce0' : main ? '#e6eaee' : '#f2f4f6');
+        jointDisc(surface, a, halfW, isPath ? 0.088 : 0.126);
         if (!isPath) {
-          casing.setColor('#9fa5a8');
-          jointDisc(casing, a, road.width / 2 + 0.48, 0.07);
-          kerbs.setColor('#d8d4c8');
-          jointDisc(kerbs, a, road.width / 2 + 0.34, 0.11);
+          casing.setColor('#7b7466');
+          jointDisc(casing, a, halfW + (main ? 0.72 : 0.42), 0.068);
+          if (main) {
+            kerbs.setColor('#b6b1a6');
+            jointDisc(kerbs, a, halfW + 0.3, 0.112);
+          }
         }
       }
+      // Road markings ONLY on main/approach roads (dashed centreline + crisp edge lines on approach road)
       if (main && len >= 14) {
         const ux = (b.x - a.x) / len;
         const uz = (b.z - a.z) / len;
-        markings.setColor('#e8edf2');
-        for (let d = 3.5; d + 2.2 < len - 3.0; d += 9.0) {
+        markings.setColor('#e4e8ec');
+        for (let d = 3.5; d + 2.4 < len - 3.0; d += 9.0) {
           ribbon(
             markings,
             { x: a.x + ux * d, z: a.z + uz * d },
-            { x: a.x + ux * (d + 2.2), z: a.z + uz * (d + 2.2) },
-            0.09, 0.145,
+            { x: a.x + ux * (d + 2.4), z: a.z + uz * (d + 2.4) },
+            0.085, 0.155,
           );
+        }
+        if (approach) {
+          markings.setColor('#cbd2d9');
+          ribbon(markings, a, b, 0.065, 0.152, halfW - 0.35);
+          ribbon(markings, a, b, 0.065, 0.152, -(halfW - 0.35));
         }
       }
     }
   }
-  const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, side: THREE.DoubleSide });
+  const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, side: THREE.DoubleSide });
   const asphaltMat = new THREE.MeshStandardMaterial({
-    map: asphaltTexture(), vertexColors: true, roughness: 0.52, metalness: 0.08, envMapIntensity: 0.7, side: THREE.DoubleSide,
+    map: asphaltTexture(), vertexColors: true, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.35, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   group.add(casing.build(roadMat));
   group.add(sidewalks.build(roadMat));
   group.add(surface.build(asphaltMat));
   group.add(kerbs.build(roadMat));
-  group.add(markings.build(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  group.add(markings.build(new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  })));
 
   // ---- buildings: extruded real footprints, one merged mesh, WITH REAL OPEN COURTYARDS
   // punched into large square/rectangular hostel envelopes (no fake rooftop lawns!).
@@ -615,23 +664,43 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
         // Clip far segments outside extended viewport
         if (Math.min(a.x, b.x) > data.bounds.maxX + 600 || Math.max(a.x, b.x) < data.bounds.minX - 600) continue;
         if (Math.min(a.z, b.z) > data.bounds.maxZ + 600 || Math.max(a.z, b.z) < data.bounds.minZ - 600) continue;
-        ballast.setColor('#9e927f');
-        ribbon(ballast, a, b, 2.8, 0.14);
-        rails.setColor('#b8c0c7');
-        ribbon(rails, a, b, 0.12, 0.34, -0.84);
-        ribbon(rails, a, b, 0.12, 0.34, 0.84);
+        ballast.setColor('#9e9484');
+        ribbon(ballast, a, b, 3.1, 0.145);
+        rails.setColor('#c2c8ce');
+        ribbon(rails, a, b, 0.11, 0.34, -0.84);
+        ribbon(rails, a, b, 0.11, 0.34, 0.84);
         const ux = dx / len, uz = dz / len;
         const ry = Math.atan2(ux, uz);
-        for (let d = 0; d < len && sleeperMats.length < 3000; d += 3.2) {
+        const step = Math.hypot((a.x + b.x) / 2 - 43, (a.z + b.z) / 2 - 512) < 280 ? 2.1 : 3.2;
+        for (let d = 0; d < len && sleeperMats.length < 3600; d += step) {
           se.set(0, ry, 0);
           sq.setFromEuler(se);
-          sm.compose(new THREE.Vector3(a.x + ux * d, 0.2, a.z + uz * d), sq, new THREE.Vector3(1, 1, 1));
+          sm.compose(new THREE.Vector3(a.x + ux * d, 0.21, a.z + uz * d), sq, new THREE.Vector3(1, 1, 1));
           sleeperMats.push(sm.clone());
         }
       }
     }
-    group.add(ballast.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
-    group.add(rails.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.8, side: THREE.DoubleSide })));
+    group.add(ballast.build(new THREE.MeshStandardMaterial({
+      map: ballastTexture(), vertexColors: true, roughness: 1, side: THREE.DoubleSide,
+    })));
+    group.add(rails.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.78, side: THREE.DoubleSide })));
+    // Level-crossing concrete deck & zebra stripes connecting Amrita University main road cleanly across the double track!
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 0.18, 15.8),
+      new THREE.MeshStandardMaterial({ color: '#454b52', roughness: 0.88 }),
+    );
+    deck.position.set(42.9, 0.17, 512.3);
+    deck.receiveShadow = true;
+    group.add(deck);
+    const zebraMat = new THREE.MeshBasicMaterial({ color: '#e4e8ec' });
+    for (let zi = 0; zi < 5; zi++) {
+      for (const side of [-1, 1]) {
+        const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 2.2), zebraMat);
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(42.9 - 3.0 + zi * 1.5, 0.27, 512.3 + side * 6.5);
+        group.add(stripe);
+      }
+    }
     if (sleeperMats.length) {
       const sleepers = new THREE.InstancedMesh(
         new THREE.BoxGeometry(2.6, 0.12, 0.38),
@@ -675,9 +744,21 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
     if (excludedAreas.some(
       (a) => x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ && pointInPolygon({ x, z }, a.poly),
     )) return false;
-    // Keep public statue courts & AB 1 entrance vista clean and unobstructed
+    // Keep public statue courts, AB 1 entrance vista, rail crossing & welcome pavilion clean
     for (const pl of data.places) {
       if (/statue/i.test(pl.name) && Math.hypot(x - pl.x, z - pl.z) < 22) return false;
+    }
+    if (Math.hypot(x - 42.9, z - 512.3) < 20) return false;
+    if (Math.hypot(x - 66.5, z - 491.5) < 18) return false;
+    if (data.railways?.length) {
+      for (const rw of data.railways) {
+        for (let ri = 0; ri < rw.points.length - 1; ri++) {
+          const ra = rw.points[ri], rb = rw.points[ri + 1];
+          if (Math.abs(ra.x - x) > 40 && Math.abs(rb.x - x) > 40) continue;
+          if (Math.abs(ra.z - z) > 40 && Math.abs(rb.z - z) > 40) continue;
+          if (distanceToSegment({ x, z }, ra, rb).dist < 6.5) return false;
+        }
+      }
     }
     return true;
   };
@@ -745,8 +826,12 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       new THREE.Vector3(p.s * (0.95 + (i % 3) * 0.12), p.s * (0.86 + (i % 5) * 0.06), p.s * (0.94 + (i % 4) * 0.1)),
     );
     canopies.setMatrixAt(i, m);
-    // Natural deep sunlit Coimbatore greens: rich mango/neem/rain-tree tones (no pastel mint!)
-    color.setHSL(0.225 + (i % 9) * 0.0095, 0.37 + (i % 4) * 0.035, 0.19 + (i % 6) * 0.021);
+    // Natural deep sunlit Coimbatore greens + rare flowering gulmohar/tabebuia accent trees (~4%)
+    if (i % 27 === 4) {
+      color.setHSL(0.055 + (i % 3) * 0.012, 0.56, 0.34);
+    } else {
+      color.setHSL(0.23 + (i % 9) * 0.009, 0.35 + (i % 4) * 0.032, 0.19 + (i % 6) * 0.02);
+    }
     canopies.setColorAt(i, color);
   });
   trunks.castShadow = true;

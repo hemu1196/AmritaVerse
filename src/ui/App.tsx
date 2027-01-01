@@ -513,14 +513,38 @@ export default function App() {
 
   // Cinematic arrival: avenue -> statue -> AB I front.
   const arrivalStops = useMemo(() => {
-    const front = bookmarks.find((b) => b.id === 'ab1-front');
+    const crossing = bookmarks.find((b) => b.id === 'rail-crossing');
+    const entrance = bookmarks.find((b) => b.id === 'main-entrance');
     const avenue = bookmarks.find((b) => b.id === 'palm-avenue');
+    const front = bookmarks.find((b) => b.id === 'ab1-front');
     if (!front || !avenue) return [];
-    return [
-      { bookmark: avenue, caption: 'Arrival — the royal-palm avenue, hedges and black-and-white kerbs (R04).' },
-      { bookmark: front, caption: 'The white veena statue on its lotus planter, fountain jets in front of AB I (R02).' },
-      { bookmark: front, caption: 'AMRITA VISHWA VIDYAPEETHAM — AB I front elevation, red tiled roof and finials (R02).' },
-    ];
+    const stops: { bookmark: Bookmark; caption: string; statue?: boolean }[] = [];
+    if (crossing) {
+      stops.push({
+        bookmark: crossing,
+        caption: 'South railway crossing & animated passenger train demonstration on the real OSM double track (illustrative timing).',
+      });
+    }
+    if (entrance) {
+      stops.push({
+        bookmark: entrance,
+        caption: 'Photo-inspired public campus welcome pavilion exterior (original GLB model, terracotta tiled roof — conceptual, non-security).',
+      });
+    }
+    stops.push({
+      bookmark: avenue,
+      caption: 'Palm-lined approach avenue, trimmed hedges, and black-and-white kerbs leading toward AB-1.',
+    });
+    stops.push({
+      bookmark: front,
+      statue: true,
+      caption: 'Saraswati statue on its lotus planter and fountain jets facing Academic Block 1.',
+    });
+    stops.push({
+      bookmark: front,
+      caption: 'Academic Block 1 front elevation — white central colonnade, glazed gallery, terracotta hipped roof, and finials.',
+    });
+    return stops;
   }, [bookmarks]);
 
   const goArrival = (index: number) => {
@@ -528,7 +552,7 @@ export default function App() {
     if (!stop) return;
     setView('3d');
     setBookmarkCaption(stop.caption);
-    if (index === 1 && sceneRef.current?.statuePoint) {
+    if (stop.statue && sceneRef.current?.statuePoint) {
       const sp = sceneRef.current.statuePoint;
       sceneRef.current.focusPoint(sp.x, sp.z, 62);
     } else {
@@ -839,7 +863,7 @@ export default function App() {
                     <option key={id} value={id}>Lighting: {ENVIRONMENT_PRESETS[id].label}</option>
                   ))}
                 </select>
-                <button role="menuitem" onClick={() => { startArrival(); setMoreOpen(false); }}>Arrival tour</button>
+                <button role="menuitem" onClick={() => { startArrival(); setPanelOpen(false); setMoreOpen(false); }}>Arrival tour</button>
                 <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
                 <select
                   value=""
@@ -931,7 +955,7 @@ export default function App() {
         </p>
       )}
 
-      {bookmarkCaption && view === '3d' && (
+      {bookmarkCaption && view === '3d' && !arrival && (
         <p className="bookmark-caption" role="status">
           {bookmarkCaption}{' '}
           <button onClick={() => setBookmarkCaption(null)} aria-label="Dismiss caption">×</button>
@@ -1445,11 +1469,21 @@ export default function App() {
       {arrival && arrivalStops[arrival.index] && (
         <section className="tour card arrival" aria-label="Cinematic arrival tour">
           <div className="tour-head">
-            <strong>Arrival tour</strong>
+            <strong>Arrival tour (demo)</strong>
             <span>{arrival.index + 1} / {arrivalStops.length}</span>
           </div>
           <p>{arrivalStops[arrival.index].caption}</p>
           <div className="row wrap">
+            <button
+              onClick={() => {
+                const prev = Math.max(0, arrival.index - 1);
+                setArrival({ index: prev, playing: arrival.playing });
+                goArrival(prev);
+              }}
+              disabled={arrival.index === 0}
+            >
+              Prev
+            </button>
             {arrival.playing ? (
               <button className="primary" onClick={() => setArrival({ ...arrival, playing: false })}>Pause</button>
             ) : (
@@ -1463,9 +1497,9 @@ export default function App() {
               }}
               disabled={arrival.index === arrivalStops.length - 1}
             >
-              Skip
+              Next
             </button>
-            <button onClick={() => setArrival(null)}>Exit</button>
+            <button onClick={() => { setArrival(null); setBookmarkCaption(null); }}>Exit</button>
           </div>
         </section>
       )}
@@ -1559,7 +1593,7 @@ export default function App() {
           </p>
         </>
       )}
-      {view === '3d' && mode === 'aerial' && !assistantOpen && !settingsOpen && !helpOpen && !welcomeOpen && (
+      {view === '3d' && mode === 'aerial' && !assistantOpen && !settingsOpen && !helpOpen && !welcomeOpen && !arrival && (
         <CampusInfoWidget
           weather={weather}
           buildingsCount={osm?.buildings.length ?? 0}
