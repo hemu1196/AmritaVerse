@@ -631,7 +631,7 @@ export function buildOsmWorld(data: OsmData, isSmall: boolean): OsmWorld {
       building.category === 'food' ||
       building.category === 'worship' ||
       (building.category === 'hostel' && (courtyard !== null || (tintHash % 3 === 0)));
-    const targetRoof = useTerraRoof ? terraRoofBatch : roofBatch;
+    const targetRoof = (useTerraRoof && !special) ? terraRoofBatch : roofBatch;
     targetRoof.setColor(useTerraRoof ? (building.category === 'hostel' ? '#d98a64' : '#e08d63') : '#e2dcd0', 1.0);
     for (const f of faces) {
       const pts = f.map((idx) => allPts[idx]);
