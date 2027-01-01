@@ -42,13 +42,23 @@ export async function loadEnabledGlbModels(
     const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
     const loader = new GLTFLoader();
     const loadedIds: string[] = [];
-    for (const entry of enabled) {
+    const loadEntry = async (entry: GlbManifestEntry) => {
       try {
         const replacements = entry.replacesNames?.map((name) => parent.getObjectByName(name));
-        if (replacements?.some((object) => !object)) continue;
+        if (replacements?.some((object) => !object)) return;
         if (entry.footprint && (!replacements?.[0]?.userData.footprint ||
-          !footprintMatches(entry.footprint, replacements[0].userData.footprint))) continue;
+          !footprintMatches(entry.footprint, replacements[0].userData.footprint))) return;
         const gltf = await loader.loadAsync(entry.file);
+        if (!parent.parent) {
+          gltf.scene.traverse(child=>{
+            if(child instanceof THREE.Mesh) {
+              child.geometry.dispose();
+              const mats=Array.isArray(child.material)?child.material:[child.material];
+              mats.forEach(m=>m.dispose());
+            }
+          });
+          return;
+        }
         const old = entry.replacesName ? parent.getObjectByName(entry.replacesName) : undefined;
         const anchor = old?.userData?.anchor as
           | { x: number; y: number; z: number; rotY?: number; scale?: number; scaleX?: number; scaleZ?: number }
@@ -85,7 +95,9 @@ export async function loadEnabledGlbModels(
       } catch {
         // Keep procedural fallback visible if an optional GLB fails to load.
       }
-    }
+    };
+    // Bounded parallelism speeds progressive loading without a burst of all twelve assets.
+    for (let i=0;i<enabled.length;i+=2) await Promise.all(enabled.slice(i,i+2).map(loadEntry));
     return loadedIds;
   } catch {
     return [];

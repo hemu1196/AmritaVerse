@@ -1,3 +1,5 @@
+import { createTabletop } from './immersive';
+import type { ImmersiveMode } from './xrCapabilities';
 import * as THREE from 'three';
 import { PLACES, type Place } from '../data/places';
 import { CAMPUS_EDGES, CAMPUS_NODES } from '../navigation/graph';
@@ -132,6 +134,8 @@ export class CampusScene {
   private callbacks: SceneCallbacks;
   private clock = new THREE.Clock();
   private raf = 0;
+  private xrSession: XRSession | null = null;
+  private xrStarting = false;
   private disposed = false;
 
   mode: CameraMode = 'aerial';
@@ -169,6 +173,7 @@ export class CampusScene {
 
   private selectable = new Map<THREE.Object3D, string>();
   private world = new THREE.Group();
+  private fallbackFoothills = new THREE.Group();
   private isSmall = false;
   private osm: OsmData | null = null;
   private osmLabels: OsmLabel[] = [];
@@ -208,7 +213,7 @@ export class CampusScene {
   constructor(container: HTMLElement, callbacks: SceneCallbacks) {
     this.container = container;
     this.callbacks = callbacks;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     const isSmall = Math.min(window.innerWidth, window.innerHeight) < 700;
     this.isSmall = isSmall;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isSmall ? 1.5 : 2));
@@ -503,9 +508,10 @@ export class CampusScene {
         new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
       );
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      this.fallbackFoothills.add(mesh);
     };
 
+    this.scene.add(this.fallbackFoothills);
     // Foreground forested foothills (rich Coimbatore emerald-olive, 2.0–3.2 km)
     makeRidge(2050, 3250, 360, '#2f5236', 0.4, Math.PI * 0.52, Math.PI * 1.32);
     // Main Western Ghats mountain range (deep blue-sage ridges, 2.75–4.55 km)
@@ -1028,6 +1034,7 @@ export class CampusScene {
    */
   setOsmData(data: OsmData) {
     this.osm = data;
+    this.fallbackFoothills.visible = false;
     this.scene.remove(this.world);
     this.world.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
@@ -1338,8 +1345,88 @@ export class CampusScene {
     };
   }
 
+  /** Experimental WebXR: VR ground-level viewpoint and AR tabletop placement. */
+  async enterImmersive(mode: ImmersiveMode, onEnd: () => void): Promise<void> {
+    if (!this.osm || !navigator.xr || this.xrSession || this.xrStarting)
+      throw new Error('Immersive mode needs a ready 3D map and supported device.');
+    this.xrStarting = true;
+    let session: XRSession;
+    try {
+      session = await navigator.xr.requestSession(mode, mode === 'immersive-ar'
+        ? { requiredFeatures: ['hit-test'], optionalFeatures: ['local-floor'] }
+        : { requiredFeatures: ['local-floor'] });
+    } finally { this.xrStarting = false; }
+    if (this.disposed || !this.osm) { await session.end(); return; }
+    this.xrSession = session;
+    cancelAnimationFrame(this.raf);
+    this.renderer.xr.enabled = true;
+    this.renderer.xr.setReferenceSpaceType(mode === 'immersive-ar' ? 'local' : 'local-floor');
+    const xrCamera = new THREE.PerspectiveCamera(65,1,.02,mode==='immersive-ar'?30:12000);
+    const rig = new THREE.Group();
+    const arScene = new THREE.Scene();
+    const tabletop = mode==='immersive-ar' ? createTabletop(this.osm) : null;
+    let hitSource: XRHitTestSource | undefined;
+    let hasHit = false, placed = false, ended = false;
+    const reticle = new THREE.Mesh(new THREE.RingGeometry(.055,.074,32).rotateX(-Math.PI/2),
+      new THREE.MeshBasicMaterial({color:0x38bdf8,side:THREE.DoubleSide}));
+    reticle.visible=false;
+    const select = () => {
+      if(tabletop && hasHit && !placed) {
+        tabletop.position.copy(reticle.position);
+        tabletop.visible=true; placed=true; reticle.visible=false;
+      }
+    };
+    if(tabletop) {
+      arScene.add(tabletop,reticle,new THREE.HemisphereLight(0xffffff,0x708060,2.3));
+      const light=new THREE.DirectionalLight(0xffffff,2); light.position.set(1,3,2); arScene.add(light);
+      session.addEventListener('select',select);
+    } else {
+      rig.position.set(this.spawn[0],0,this.spawn[1]); rig.add(xrCamera); this.scene.add(rig);
+    }
+    const cleanup = () => {
+      if(ended) return; ended=true;
+      this.renderer.setAnimationLoop(null); this.renderer.xr.enabled=false; this.xrSession=null;
+      session.removeEventListener('select',select);
+      hitSource?.cancel(); rig.removeFromParent();
+      arScene.traverse(o=>{ if(o instanceof THREE.Mesh || o instanceof THREE.Line) {
+        o.geometry.dispose(); const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(m=>m.dispose());
+      }});
+      if(!tabletop) { reticle.geometry.dispose(); reticle.material.dispose(); }
+      if(!this.disposed) { this.resize(); this.raf=requestAnimationFrame(this.loop); }
+      onEnd();
+    };
+    session.addEventListener('end',cleanup,{once:true});
+    try {
+      await this.renderer.xr.setSession(session);
+      if(tabletop) {
+        const viewer=await session.requestReferenceSpace('viewer');
+        hitSource=await session.requestHitTestSource!({space:viewer});
+      }
+      if(ended) return;
+      this.renderer.setAnimationLoop((_time,frame)=>{
+        if(ended) return;
+        if(tabletop) {
+          if(!placed && frame && hitSource) {
+            const ref=this.renderer.xr.getReferenceSpace();
+            const hit=frame.getHitTestResults(hitSource)[0];
+            const pose=ref && hit?.getPose(ref);
+            hasHit=!!pose && Math.abs(pose.transform.matrix[5])>.85;
+            reticle.visible=hasHit;
+            if(pose && hasHit) reticle.position.set(pose.transform.position.x,pose.transform.position.y,pose.transform.position.z);
+          }
+          this.renderer.render(arScene,xrCamera);
+        } else {
+          this.renderer.render(this.scene,xrCamera);
+        }
+      });
+    } catch(error) { try { await session.end(); } finally { cleanup(); } throw error; }
+  }
+
+  async exitImmersive(): Promise<void> { await this.xrSession?.end(); }
+
   dispose() {
     this.disposed = true;
+    void this.exitImmersive().catch(()=>{});
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resize);
     this.renderer.dispose();

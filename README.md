@@ -220,3 +220,7 @@ src/ui/         React panels, minimap, joystick      docs/        roadmap, sourc
 [Data sources](docs/data-sources.md) · [Asset licenses](docs/asset-licenses.md) ·
 [Test report](docs/test-report.md) · [Gap analysis 3.0](docs/gap-analysis-3.0.md) ·
 [AI architecture](docs/ai-architecture.md) · [ADR-001: direct Three.js](docs/adr-001-threejs-direct.md)
+
+### Immersive Campus beta
+
+The experimental AR tabletop and VR viewpoint are under **More → Immersive AR / VR**. Device support varies; ordinary 3D and 2D modes remain available. See [preview notes](docs/v10-immersive-preview.md) for architectural and XR limitations.
