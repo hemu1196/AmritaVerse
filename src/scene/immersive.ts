@@ -1,6 +1,36 @@
 import * as THREE from 'three';
 import type { OsmData } from '../gis/osm';
 
+export interface VrLandmark {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+}
+
+/** Comfortable stationary ground-level viewpoints (approximate public zones; zero forced locomotion). */
+export const VR_LANDMARKS: readonly VrLandmark[] = [
+  { id: 'saraswati', label: 'Saraswati Plaza (AB-1)', x: 338, z: 382 },
+  { id: 'library', label: 'Central Library Plaza', x: -64, z: -26 },
+  { id: 'gargi', label: 'Gargi Courtyard Approach', x: -34, z: 120 },
+  { id: 'playground', label: 'Main Playground Track', x: 165, z: -55 },
+  { id: 'entrance', label: 'Main Entrance Approach', x: 66, z: 472 },
+];
+
+export function clampTabletopScale(scale: number): number {
+  return Math.max(0.5, Math.min(2.0, Number.isFinite(scale) ? scale : 1));
+}
+
+export function wrapYawDeg(deg: number): number {
+  const n = deg % 360;
+  return n < 0 ? n + 360 : n;
+}
+
+export function stepLandmarkIndex(current: number, delta: number, count = VR_LANDMARKS.length): number {
+  if (count <= 0) return 0;
+  return (((current + delta) % count) + count) % count;
+}
+
 export function tabletopScale(bounds: OsmData['bounds']): number {
   return 0.85 / Math.max(1, bounds.maxX-bounds.minX, bounds.maxZ-bounds.minZ);
 }

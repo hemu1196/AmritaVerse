@@ -1,4 +1,5 @@
 import { campusColor, parseAccent, type AccentTheme } from '../data/visualPalette';
+import { clearExplored, exploredPercent, loadExplored, markExplored } from '../data/progress';
 import { supportsImmersive, type ImmersiveMode } from '../scene/xrCapabilities';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PLACES, getPlace, searchPlaces, type PlaceCategory } from '../data/places';
@@ -120,6 +121,8 @@ export default function App() {
   const [preferAccessible, setPreferAccessible] = useState(false);
   const [largeText, setLargeText] = useState(() => localStorage.getItem('av-large-text') === '1');
   const [accent, setAccent] = useState<AccentTheme>(() => parseAccent(localStorage.getItem('av-accent')));
+  const [explored, setExplored] = useState<string[]>(() => loadExplored());
+  const [vrLabel, setVrLabel] = useState('Saraswati Plaza (AB-1)');
   const [darkUi, setDarkUi] = useState(() => localStorage.getItem('av-dark-ui') === '1');
   const [favourites, setFavourites] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('av-favourites') ?? '[]') as string[]; } catch { return []; }
@@ -200,6 +203,7 @@ export default function App() {
 
   const focusEntry = useCallback((entry: Entry, fly = true) => {
     setSelected(entry);
+    setExplored((prev) => markExplored(prev, entry.id));
     setGateWalk(null);
     setRecent((prev) => {
       const next = [entry.id, ...prev.filter((id) => id !== entry.id)].slice(0, 6);
@@ -978,6 +982,22 @@ export default function App() {
         <p>Point the camera at a flat surface and tap to place a miniature mapped campus.</p>
         <button disabled={!xrSupport.vr || !isReal || view!=='3d' || !!xrActive} onClick={()=>startXr('immersive-vr')}>VR viewpoint {xrSupport.vr?'':'· unavailable'}</button>
         <p>Head-tracked ground-level view on compatible headsets. No locomotion in this preview.</p>
+        {xrActive === 'immersive-ar' && (
+          <div className="xr-controls" role="group" aria-label="AR tabletop controls">
+            <button onClick={() => sceneRef.current?.setImmersiveTransform(-15, 0)}>Rotate -15°</button>
+            <button onClick={() => sceneRef.current?.setImmersiveTransform(15, 0)}>Rotate +15°</button>
+            <button onClick={() => sceneRef.current?.setImmersiveTransform(0, -0.2)}>Scale −</button>
+            <button onClick={() => sceneRef.current?.setImmersiveTransform(0, 0.2)}>Scale +</button>
+            <button onClick={() => sceneRef.current?.resetImmersivePlacement()}>Reset</button>
+          </div>
+        )}
+        {xrActive === 'immersive-vr' && (
+          <div className="xr-controls" role="group" aria-label="VR stationary viewpoints">
+            <button onClick={() => { const l = sceneRef.current?.stepVrLandmark(-1); if (l) setVrLabel(l); }}>Prev view</button>
+            <button onClick={() => { const l = sceneRef.current?.stepVrLandmark(1); if (l) setVrLabel(l); }}>Next view</button>
+            <span className="xr-label">{vrLabel}</span>
+          </div>
+        )}
         {xrActive && <button onClick={()=>void sceneRef.current?.exitImmersive()}>Exit immersive session</button>}
         <button onClick={()=>{setXrOpen(false);setView('3d');toggleMode('walk');}}>Explore on screen instead</button>
       </section>}
@@ -1103,6 +1123,9 @@ export default function App() {
               </p>
             )}
           </fieldset>
+          <button onClick={() => setExplored(clearExplored())}>
+            Reset exploration progress ({explored.length} visited)
+          </button>
           <button onClick={() => setSettingsOpen(false)}>Close settings</button>
         </section>
       )}
@@ -1199,6 +1222,11 @@ export default function App() {
           </button>
           <label className="search-label" htmlFor="place-search">
             {isReal ? `Search ${entries.length} real places A–Z` : 'Search public landmarks'}
+            {entries.length > 0 && (
+              <span className="progress-pill" title="Places you have visited in this browser (stored locally)">
+                {explored.filter((id) => entries.some((e) => e.id === id)).length}/{entries.length} · {exploredPercent(explored.filter((id) => entries.some((e) => e.id === id)).length, entries.length)}%
+              </span>
+            )}
           </label>
           <input
             id="place-search"
