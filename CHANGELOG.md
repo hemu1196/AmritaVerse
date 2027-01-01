@@ -2,6 +2,13 @@
 
 All notable changes to AmritaVerse are documented here. Branch `main` remains untouched until pull request review.
 
+## [9.0.0] — 2027-01-01 (High-Fidelity Digital Twin)
+- **AB-1 Flagship Architectural GLB (`public/models/academic/ab1-flagship.glb`, `pipeline/build_v9_assets.py`):** Full photo-referenced central gabled elevation & portico (`239.6 KB`, `2,786` tris) with embedded 256×256 Mangalore clay-tile PNG, embedded 1024×128 serif **`AMRITA VISHWA VIDYAPEETHAM`** fascia signage PNG, classical white flanking columns, twin baluster balconies, floor-3 glazed curtain wall, dark grouped portico columns, granite steps, central triangular pediment gable, and 7 bronze/gold ridge finials — snaps via `userData.anchor` and cleanly replaces `procedural-ab1-portico` while preserving click-picking (`userData.buildingId` forwarding) on AB-1's real 25-vertex OSM wing polygon.
+- **Road Speed-Breakers & Living Ambience (`src/scene/osmWorld.ts`, `src/scene/hero.ts`):** GPU-instanced yellow speed-breaker humps near the railway crossing & AB-1 approach (`1` draw call) + 16 soaring ambient campus birds circling the Western Ghats foothills and Central Library (`1` draw call).
+- **Cultural & Heritage Landmark Tour (`src/tour/themed.ts`):** Added curated tour covering Saraswati Statue, AB-1, Natarajar Statue, Arjuna Statue, Central Library, Shrine, and auditorium halls.
+- **Automated GLB Binary & Manifest Test Suite (`src/data/manifest.test.ts`):** Validates every entry in `public/models/manifest.json` on every `npm test` run (glTF 2.0 binary magic, version `2`, exact byte length, unique IDs, non-zero geometry, provenance & license metadata).
+- **Docs & Hygiene:** Added [docs/v9-visual-gap-analysis.md](docs/v9-visual-gap-analysis.md), updated [docs/asset-provenance.md](docs/asset-provenance.md), ignored `pipeline/__pycache__/`, bumped `package.json` → `9.0.0`, and `public/sw.js` → `amritaverse-v9.0.0`.
+
 ## [8.0.0] — 2026-12-31 (High-Fidelity Modular Architectural Asset Engine)
 - **Reusable Modular PBR glTF 2.0 Engine (`pipeline/arch_kit.py`, `pipeline/build_v8_assets.py`):** Introduced a zero-Blender-dependency Python 3 + Pillow architectural modelling library with a shared **12-material PBR palette** and embedded procedural PNG textures (Mangalore terracotta clay tile, standing-seam metal, warm brushed copper patina, silicon photovoltaic solar array).
 - **3 New Live Zero-Duplicate Landmark GLBs (`public/models/academic/`, `public/models/manifest.json`):**

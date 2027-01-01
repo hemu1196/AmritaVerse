@@ -1,6 +1,24 @@
 {
-  "version": "8.0.0",
+  "version": "9.0.0",
   "models": [
+    {
+      "id": "academic/ab1-flagship",
+      "name": "Academic Block I — Flagship Portico, Glazed Elevation & Terracotta Roof",
+      "file": "models/academic/ab1-flagship.glb",
+      "enabled": true,
+      "replacesName": "procedural-ab1-portico",
+      "centerLocal": {
+        "x": 338.43,
+        "z": 349.19
+      },
+      "rotationY": 0.0,
+      "heightM": 23.4,
+      "bytes": 239608,
+      "vertices": 8358,
+      "triangles": 2786,
+      "status": "live-integrated (replaces procedural-ab1-portico; embedded terracotta + AMRITA fascia PNGs)",
+      "license": "Original AmritaVerse asset (MIT)"
+    },
     {
       "id": "academic/library-crown",
       "name": "Central Library Copper Dome, Clerestory Drum & Lantern",

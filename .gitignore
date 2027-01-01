@@ -8,3 +8,5 @@ test-results/
 .DS_Store
 coverage/
 *.tsbuildinfo
+pipeline/__pycache__/
+__pycache__/
