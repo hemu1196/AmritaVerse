@@ -1,3 +1,4 @@
+import { campusColor, parseAccent, type AccentTheme } from '../data/visualPalette';
 import { supportsImmersive, type ImmersiveMode } from '../scene/xrCapabilities';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, PLACES, getPlace, searchPlaces, type PlaceCategory } from '../data/places';
@@ -118,6 +119,7 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const [preferAccessible, setPreferAccessible] = useState(false);
   const [largeText, setLargeText] = useState(() => localStorage.getItem('av-large-text') === '1');
+  const [accent, setAccent] = useState<AccentTheme>(() => parseAccent(localStorage.getItem('av-accent')));
   const [darkUi, setDarkUi] = useState(() => localStorage.getItem('av-dark-ui') === '1');
   const [favourites, setFavourites] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('av-favourites') ?? '[]') as string[]; } catch { return []; }
@@ -761,7 +763,7 @@ export default function App() {
     : '';
 
   return (
-    <div className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}`}>
+    <div data-accent={accent} className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}`}>
       {webglOk && !sceneError && (
         <div ref={mountRef} className="viewport" aria-label="3D campus view" />
       )}
@@ -936,7 +938,7 @@ export default function App() {
           inclination={inclination}
           onZoomIn={() => sceneRef.current?.zoomBy(0.72)}
           onZoomOut={() => sceneRef.current?.zoomBy(1.38)}
-          onReset={() => { sceneRef.current?.resetCamera(); setInclination(0.84); }}
+          onReset={() => { sceneRef.current?.resetCamera(); setInclination(sceneRef.current?.inclination ?? 0.84); }}
           onCompass={() => { sceneRef.current?.resetCamera(); setCompass(sceneRef.current?.compassDeg ?? 0); }}
           onToggleOrtho={() => { const next = !ortho; setOrtho(next); sceneRef.current?.setOrthographic(next); }}
           onInclination={(v) => { setInclination(v); sceneRef.current?.setInclination(v); setCompass(sceneRef.current?.compassDeg ?? 0); }}
@@ -995,6 +997,17 @@ export default function App() {
       {settingsOpen && (
         <section className="settings card" aria-label="Performance and layer settings">
           <h2>Performance &amp; layers</h2>
+          <label>
+            Dashboard accent
+            <select value={accent} onChange={(e)=>{
+              const next=parseAccent(e.target.value);
+              setAccent(next); localStorage.setItem('av-accent',next);
+            }}>
+              <option value="midnight">Midnight blue</option>
+              <option value="jade">Jade explorer</option>
+              <option value="violet">Violet horizon</option>
+            </select>
+          </label>
           <label>
             Quality
             <select
@@ -1201,6 +1214,7 @@ export default function App() {
                 className={category === c.id ? 'chip active' : 'chip'}
                 onClick={() => setCategory(c.id)}
               >
+                {c.id!=='all' && <span className="category-dot" aria-hidden="true" style={{background:campusColor(c.id)}}/>}
                 {c.label}
               </button>
             ))}
@@ -1261,7 +1275,7 @@ export default function App() {
                       <span className="bldg-title">{e.name}</span>
                       <span className="bldg-sub">
                         <span className="bldg-id">{compactLabel(e.name)}</span>
-                        <span className="bldg-cat">{e.category}</span>
+                        <span className="bldg-cat" style={{color:campusColor(e.category)}}><span className="category-dot" aria-hidden="true" style={{background:campusColor(e.category)}}/>{e.category}</span>
                         {distM !== null && (
                           <span className="bldg-dist">{distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${distM} m`} est.</span>
                         )}

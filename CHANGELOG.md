@@ -1,3 +1,8 @@
+## 10.1.0 — Chromatic Campus
+
+- Original recessed residence geometry, semantic category colours, three saved dashboard accents, mapped railway in 2D, and improved overview framing.
+- See [visual and provenance notes](docs/v10.1-colour-and-architecture.md).
+
 ## [9.2.0] — 2027-01-01 (Campus Reality — Complete Signature Landmarks)
 
 ## 10.0.0-beta.1 — Immersive Campus preview

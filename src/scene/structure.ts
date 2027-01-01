@@ -146,7 +146,7 @@ export function makeTerrainTexture(): THREE.CanvasTexture {
   const g = c.getContext('2d')!;
   const rand = seeded(20261231);
   // Bright sunlit lush tropical meadow base (matches Coimbatore/Kerala foothills)
-  g.fillStyle = '#9bc464';
+  g.fillStyle = '#a1b867';
   g.fillRect(0, 0, 512, 512);
   // Toroidal wrapped radial gradients so 512x512 tiles SEAMLESSLY with zero visible seams!
   for (let i = 0; i < 420; i++) {
@@ -155,10 +155,10 @@ export function makeTerrainTexture(): THREE.CanvasTexture {
     const r = 24 + rand() * 72;
     const roll = rand();
     const rgba = roll < 0.38
-      ? 'rgba(116, 174, 72, 0.25)'
+      ? 'rgba(87, 141, 62, 0.30)'
       : roll < 0.72
-        ? 'rgba(164, 204, 98, 0.22)'
-        : 'rgba(198, 168, 108, 0.24)';
+        ? 'rgba(177, 194, 104, 0.28)'
+        : 'rgba(207, 159, 91, 0.32)';
     for (const ox of [-512, 0, 512]) {
       for (const oy of [-512, 0, 512]) {
         const cx = x + ox;
@@ -412,7 +412,7 @@ export function buildStructureLayer(data: OsmData, isSmall: boolean, onlyId?: st
     }
 
     // 3. Recessed window units strictly aligned along EVERY real polygon edge
-    if (isMajor) {
+    if (isMajor && !(b.category === 'hostel' && b.name)) {
       const winSpacing = hostelFamily === 'vertical' ? 3.6 : hostelFamily === 'courtyard' ? 4.3 : kind === 'ab3' || kind === 'library' ? 4.4 : 5.2;
       const winCap = isSmall ? 8500 : 16000;
       for (const e of edges) {
