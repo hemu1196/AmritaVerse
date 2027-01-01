@@ -111,6 +111,10 @@ def main() -> None:
 
                 # 2. Real pointer drag test on mobile 390x844
                 if label == "390x844":
+                    gw_skip = pg.locator(".gw-skip")
+                    if gw_skip.count() > 0:
+                        gw_skip.click()
+                        time.sleep(0.3)
                     skip_btn = pg.locator(".onb-skip")
                     if skip_btn.count() > 0:
                         skip_btn.click()
@@ -134,17 +138,22 @@ def main() -> None:
 
                 # 3. Core flows + keyboard Escape on desktop 1280x800
                 if label == "1280x800":
-                    # Wait briefly for first-time onboarding tutorial to appear
-                    onb_shown = False
+                    # Wait briefly for first-time Grand Welcome screen to appear
+                    gw_shown = False
                     for _ in range(15):
-                        if pg.locator(".onb-card").count() > 0:
-                            onb_shown = True
+                        if pg.locator(".gw-overlay").count() > 0:
+                            gw_shown = True
                             break
                         time.sleep(0.2)
-                    print(f"  ONBOARDING_TEST: shown={onb_shown}", flush=True)
-                    if not onb_shown:
-                        failures.append("First-time onboarding tutorial did not appear")
+                    print(f"  GRAND_WELCOME_TEST: shown={gw_shown}", flush=True)
+                    if not gw_shown:
+                        failures.append("First-time Grand Welcome screen did not appear")
                     else:
+                        pg.locator(".gw-skip").click()
+                        time.sleep(0.35)
+
+                    # Dismiss onboarding if shown
+                    if pg.locator(".onb-skip").count() > 0:
                         pg.locator(".onb-skip").click()
                         time.sleep(0.25)
 

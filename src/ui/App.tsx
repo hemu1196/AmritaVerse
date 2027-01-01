@@ -1,4 +1,4 @@
-import { campusColor, parseAccent, type AccentTheme } from '../data/visualPalette';
+import { parseAccent, type AccentTheme } from '../data/visualPalette';
 import { clearExplored, exploredPercent, loadExplored, markExplored } from '../data/progress';
 import { CampusAmbience } from '../audio/ambience';
 import type { SimulationPreset } from '../scene/authorizedCoord';
@@ -42,6 +42,8 @@ import MapControlCluster from '../components/MapControlCluster';
 import MobileBottomNav, { type MobileTab } from '../components/MobileBottomNav';
 import DirectionalPad from '../components/DirectionalPad';
 import OnboardingTutorial, { isOnboardingDone } from '../components/OnboardingTutorial';
+import GrandWelcome, { isWelcomeDone, type ExperienceId } from '../components/GrandWelcome';
+import { canonicalDisplayName } from '../data/canonicalBuildings';
 import { IconBuilding, IconCompass, IconMenu, IconSearch, IconSun, IconVolumeOff, IconVolumeOn } from '../components/Icons';
 import { nextSheetSnap, sheetSnapFromDelta, type SheetSnap } from '../components/sheetSnap';
 import { fetchCoimbatoreWeather, type LiveWeather } from '../services/weather';
@@ -86,6 +88,9 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [grandWelcomeOpen, setGrandWelcomeOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  const [menuGroup, setMenuGroup] = useState<'root' | 'tours' | 'learning'>('root');
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [completedMissions, setCompletedMissions] = useState<string[]>(() => loadCompletedMissions());
   const [usedGreenVehicle, setUsedGreenVehicle] = useState(false);
@@ -197,7 +202,7 @@ export default function App() {
       return osm.places.map((p) => {
         const building = osm.buildings.find((b) => b.id === p.refId);
         return {
-          id: p.id, name: p.name, category: p.category, x: p.x, z: p.z,
+          id: p.id, name: canonicalDisplayName(p.name), category: p.category, x: p.x, z: p.z,
           tags: p.tags, refId: p.refId,
           height: building?.height, heightSource: building?.heightSource,
           confidence: placeConfidence(p, building),
@@ -205,7 +210,7 @@ export default function App() {
       });
     }
     return PLACES.map((p) => ({
-      id: p.id, name: p.name, category: p.category,
+      id: p.id, name: canonicalDisplayName(p.name), category: p.category,
       x: p.position[0], z: p.position[1], description: p.description,
     }));
   }, [isReal, osm]);
@@ -569,12 +574,48 @@ export default function App() {
     setLoadProgress(sceneReady > 0 ? 55 : 20);
   }, [dataStatus, retryTick, sceneReady]);
 
-  // Show interactive 10-lesson onboarding tutorial once after first load completes.
+  // Grand Opening Flow: Loading -> Grand Welcome (first visit) -> Cinematic Arrival -> Onboarding.
+  // Returning visitors (av-welcome-done === '1') enter the campus immediately.
   useEffect(() => {
-    if (loaderMounted || dataStatus === 'loading' || isOnboardingDone()) return;
-    const t = setTimeout(() => setOnboardingOpen(true), 250);
-    return () => clearTimeout(t);
+    if (loaderMounted || dataStatus === 'loading') return;
+    if (!isWelcomeDone()) {
+      const t = setTimeout(() => setGrandWelcomeOpen(true), 120);
+      return () => clearTimeout(t);
+    }
+    if (!isOnboardingDone()) {
+      const t = setTimeout(() => setOnboardingOpen(true), 250);
+      return () => clearTimeout(t);
+    }
   }, [loaderMounted, dataStatus]);
+
+  const handleGrandBegin = () => {
+    setGrandWelcomeOpen(false);
+    sceneRef.current?.triggerCinematicIntro();
+    if (!isOnboardingDone()) {
+      setTimeout(() => setOnboardingOpen(true), 900);
+    }
+  };
+  const handleGrandSkip = () => {
+    setGrandWelcomeOpen(false);
+    sceneRef.current?.skipCinematicIntro();
+  };
+  const handleGrandExperience = (id: ExperienceId) => {
+    setGrandWelcomeOpen(false);
+    if (id === 'aerial') {
+      toggleMode('aerial');
+      sceneRef.current?.triggerCinematicIntro();
+    } else if (id === 'walk') {
+      toggleMode('walk');
+    } else if (id === 'drive') {
+      toggleMode('drive');
+    } else if (id === 'tours') {
+      startTour();
+    } else if (id === 'xr') {
+      setXrOpen(true);
+    } else if (id === 'learning') {
+      setOnboardingOpen(true);
+    }
+  };
 
   // Apply a shared hash link once data/bookmarks AND the lazy 3D scene are ready.
   useEffect(() => {
@@ -1005,51 +1046,60 @@ export default function App() {
             </button>
             {moreOpen && (
               <div className="more-menu card" role="menu" aria-label="Campus tools menu">
-                <span className="menu-section-lbl">Explore</span>
-                <button role="menuitem" onClick={() => { setPanelOpen((v) => !v); setMoreOpen(false); }}>Search &amp; Places</button>
-                <button role="menuitem" onClick={() => { setMissionsOpen((v) => !v); setMoreOpen(false); }}>Campus Missions ({completedMissions.length}/{CAMPUS_MISSIONS.length})</button>
-                <button role="menuitem" onClick={() => { startArrival(); setPanelOpen(false); setMoreOpen(false); }}>Arrival tour</button>
-                <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); }}>Guided tour</button>
-                <select
-                  value=""
-                  aria-label="Themed tour"
-                  onChange={(e) => { if (e.target.value) { startThemedTour(e.target.value); setMoreOpen(false); } }}
-                >
-                  <option value="">Themed tours…</option>
-                  {THEMED_TOURS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-                </select>
-                <button role="menuitem" onClick={() => {
-                  const bm = bookmarks[0];
-                  if (bm) { setCompare(bm); goBookmark(bm); }
-                  else setNotice('Photo compare needs the real map loaded first.');
-                  setMoreOpen(false);
-                }}>Compare photo</button>
-
-                <span className="menu-section-lbl">Immersive</span>
-                <button role="menuitem" onClick={() => { setXrOpen(true); setMoreOpen(false); }}>AR / VR preview</button>
-                <button role="menuitem" onClick={() => { setPhotoMode(true); setMoreOpen(false); }}>Photo mode</button>
-                <button role="menuitem" onClick={() => {
-                  const cam = sceneRef.current?.getCameraHash();
-                  if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
-                  setMoreOpen(false);
-                }}>Share view</button>
-                <button role="menuitem" onClick={() => { setWelcomeOpen(true); setMoreOpen(false); }}>Welcome pavilion demo</button>
-
-                <span className="menu-section-lbl">Settings</span>
-                <button role="menuitem" onClick={() => {
-                  const preset = istNowPreset();
-                  applyLighting(preset);
-                  setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day, Asia/Kolkata).`);
-                  setMoreOpen(false);
-                }}>Match IST time</button>
-                <button role="menuitem" onClick={() => { toggleSound(); setMoreOpen(false); }} aria-pressed={soundOn}>
-                  {soundOn ? 'Sound: ON (mute)' : 'Sound: OFF (enable)'}
-                </button>
-                <button role="menuitem" onClick={() => { setSettingsOpen((v) => !v); setMoreOpen(false); }}>Performance &amp; themes</button>
-
-                <span className="menu-section-lbl">Help</span>
-                <button role="menuitem" onClick={() => { setOnboardingOpen(true); setMoreOpen(false); }}>Replay tutorial</button>
-                <button role="menuitem" onClick={() => { setHelpOpen((v) => !v); setMoreOpen(false); }}>About &amp; credits</button>
+                {menuGroup === 'root' && (
+                  <>
+                    <button role="menuitem" onClick={() => setMenuGroup('tours')}>Campus Tours ▸</button>
+                    <button role="menuitem" onClick={() => { setMissionsOpen((v) => !v); setMoreOpen(false); }}>
+                      Campus Missions ({completedMissions.length}/{CAMPUS_MISSIONS.length})
+                    </button>
+                    <button role="menuitem" onClick={() => { setXrOpen(true); setMoreOpen(false); }}>AR / VR</button>
+                    <button role="menuitem" onClick={() => setMenuGroup('learning')}>Learning Hub ▸</button>
+                    <button role="menuitem" onClick={() => { setSettingsOpen((v) => !v); setMoreOpen(false); }}>Settings</button>
+                    <button role="menuitem" onClick={() => { setHelpOpen((v) => !v); setMoreOpen(false); }}>Help &amp; About</button>
+                  </>
+                )}
+                {menuGroup === 'tours' && (
+                  <>
+                    <button role="menuitem" className="menu-back" onClick={() => setMenuGroup('root')}>‹ Back</button>
+                    <button role="menuitem" onClick={() => { startArrival(); setPanelOpen(false); setMoreOpen(false); setMenuGroup('root'); }}>Arrival tour</button>
+                    <button role="menuitem" onClick={() => { startTour(); setMoreOpen(false); setMenuGroup('root'); }}>Guided tour</button>
+                    <button role="menuitem" onClick={() => { sceneRef.current?.triggerCinematicIntro(); setMoreOpen(false); setMenuGroup('root'); }}>Replay cinematic arrival</button>
+                    <select
+                      value=""
+                      aria-label="Themed tour"
+                      onChange={(e) => { if (e.target.value) { startThemedTour(e.target.value); setMoreOpen(false); setMenuGroup('root'); } }}
+                    >
+                      <option value="">Themed tours…</option>
+                      {THEMED_TOURS.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+                    </select>
+                  </>
+                )}
+                {menuGroup === 'learning' && (
+                  <>
+                    <button role="menuitem" className="menu-back" onClick={() => setMenuGroup('root')}>‹ Back</button>
+                    <button role="menuitem" onClick={() => {
+                      const bm = bookmarks[0];
+                      if (bm) { setCompare(bm); goBookmark(bm); }
+                      else setNotice('Photo compare needs the real map loaded first.');
+                      setMoreOpen(false); setMenuGroup('root');
+                    }}>Compare photo</button>
+                    <button role="menuitem" onClick={() => { setWelcomeOpen(true); setMoreOpen(false); setMenuGroup('root'); }}>Welcome pavilion demo</button>
+                    <button role="menuitem" onClick={() => { setOnboardingOpen(true); setMoreOpen(false); setMenuGroup('root'); }}>Replay tutorial</button>
+                    <button role="menuitem" onClick={() => { setGrandWelcomeOpen(true); setMoreOpen(false); setMenuGroup('root'); }}>Replay welcome</button>
+                    <button role="menuitem" onClick={() => { setPhotoMode(true); setMoreOpen(false); setMenuGroup('root'); }}>Photo mode</button>
+                    <button role="menuitem" onClick={() => {
+                      const cam = sceneRef.current?.getCameraHash();
+                      if (cam) void copyLink(encodeHash({ kind: 'camera', camera: cam }), 'this camera view');
+                      setMoreOpen(false); setMenuGroup('root');
+                    }}>Share view</button>
+                    <button role="menuitem" onClick={() => {
+                      const preset = istNowPreset();
+                      applyLighting(preset);
+                      setNotice(`IST Now: ${ENVIRONMENT_PRESETS[preset].label} (illustrative time-of-day).`);
+                      setMoreOpen(false); setMenuGroup('root');
+                    }}>Match IST time</button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -1092,11 +1142,33 @@ export default function App() {
         </p>
       )}
 
-      <p className="disclaimer">
-        {isReal
-          ? `${OSM_ATTRIBUTION} · IDEA-Amrita/Amrita-3D-Map (authorized) · Overture · Open-Meteo`
-          : 'Schematic offline fallback — not an official campus map.'}
-      </p>
+      <div className="credits-wrap">
+        <button
+          type="button"
+          className="credits-btn"
+          aria-expanded={creditsOpen}
+          aria-label="Map and asset attribution"
+          onClick={() => setCreditsOpen((v) => !v)}
+        >
+          © Credits
+        </button>
+        {creditsOpen && (
+          <div className="credits-popover card" role="dialog" aria-label="Attribution and credits">
+            <p>
+              <strong>Map Data:</strong> {OSM_ATTRIBUTION}
+            </p>
+            <p>
+              <strong>Architecture:</strong> © IDEA-Amrita/Amrita-3D-Map (authorized integration) · Overture Maps
+            </p>
+            <p>
+              <strong>Weather:</strong> Open-Meteo (live Coimbatore feed when online)
+            </p>
+            <button type="button" onClick={() => { setCreditsOpen(false); setHelpOpen(true); }}>
+              About &amp; full credits
+            </button>
+          </div>
+        )}
+      </div>
       {xrOpen && <section className="xr-panel card" role="dialog" aria-label="Immersive campus">
         <div className="xr-heading"><h2>Immersive campus</h2><button onClick={()=>setXrOpen(false)} aria-label="Close immersive panel">×</button></div>
         <p>Experimental WebXR experiences. Device and browser support varies.</p>
@@ -1334,23 +1406,43 @@ export default function App() {
       )}
 
       {helpOpen && (
-        <section className="help card" aria-label="About, credits and controls">
-          <h2>About &amp; Controls</h2>
+        <section className="help card help-modal" aria-label="About AmritaVerse, Developer and Controls">
+          <div className="tour-head">
+            <h2>About AmritaVerse</h2>
+            <button type="button" onClick={() => setHelpOpen(false)} aria-label="Close help">×</button>
+          </div>
+          <div className="help-dev-card">
+            <p className="hud-eyebrow">Designer &amp; Developer</p>
+            <strong>Hemachandra Pinjala</strong>
+            <small>B.Tech Computer Science &amp; Engineering · Amrita Vishwa Vidyapeetham · 2024–2028</small>
+            <p>
+              AmritaVerse is a student-led immersive campus project combining 3D visualization,
+              geographic information, intelligent navigation, environmental simulation and AR/VR-based
+              education.
+            </p>
+            <div className="help-links">
+              <a href="https://github.com/hemu1196/AmritaVerse" target="_blank" rel="noreferrer">GitHub Repository</a>
+              <a href="https://amritaverse.vercel.app/" target="_blank" rel="noreferrer">Live Website</a>
+            </div>
+          </div>
+          <h3>Controls</h3>
           <ul>
-            <li><b>Aerial:</b> drag to orbit, scroll/pinch to zoom, Shift-drag to pan, or use the directional pad. Click any building for its details.</li>
-            <li><b>Walk:</b> drag to look, W A S D / arrows, Shift sprint, Space jump, Esc aerial. Collision uses real building footprints.</li>
-            <li><b>Drive:</b> W/S accelerate &amp; brake/reverse, A/D steer, Shift boost, Space handbrake, R reset to nearest road, drag to orbit.</li>
+            <li><b>Aerial:</b> drag to orbit, scroll/pinch to zoom, D-pad or Shift-drag to pan.</li>
+            <li><b>Walk:</b> WASD / arrows, Shift run, C camera (1P / OTS / Orbit), E inspect, Space jump.</li>
+            <li><b>Drive:</b> W/S gas &amp; brake/reverse, A/D steer, Space park, C camera, R reset.</li>
             <li><b>2D map:</b> drag to pan, scroll/pinch to zoom, tap a pin to inspect it.</li>
-            <li><b>Environment:</b> switch between Morning, Afternoon, Evening, and Rainy scenes. Live Coimbatore weather comes from Open-Meteo.</li>
           </ul>
           <p className="help-credits">
-            <b>Credits &amp; Data Sources:</b> {OSM_ATTRIBUTION} · Architecture © IDEA-Amrita/Amrita-3D-Map (authorized integration) · Overture Maps · Open-Meteo weather.
+            <b>Credits &amp; Licensing:</b> Application code © Hemachandra Pinjala. {OSM_ATTRIBUTION}.
+            Unified architectural <code>campus.glb</code> © IDEA-Amrita/Amrita-3D-Map (authorized integration; upstream repository has no LICENSE file).
+            Overture Maps · Open-Meteo weather.
             {isReal ? ` Loaded ${counts} (${osm.sourceKind === 'cache' ? 'cached' : osm.sourceKind === 'snapshot' ? 'offline snapshot' : 'live Overpass'}).` : ''}
           </p>
-          <p className="help-credits">{PROTOTYPE_BADGE} Students, vehicles, and passenger train movements are seeded simulations.</p>
+          <p className="help-credits">{PROTOTYPE_BADGE} Students, vehicles, and passenger train movements are fictional simulations — not an official university platform.</p>
           <div className="row wrap">
-            <button type="button" className="primary" onClick={() => { setHelpOpen(false); setOnboardingOpen(true); }}>Replay tutorial</button>
-            <button type="button" onClick={() => setHelpOpen(false)}>Close</button>
+            <button type="button" onClick={() => { setHelpOpen(false); setGrandWelcomeOpen(true); }}>Replay Welcome</button>
+            <button type="button" onClick={() => { setHelpOpen(false); sceneRef.current?.triggerCinematicIntro(); }}>Replay Cinematic Arrival</button>
+            <button type="button" className="primary" onClick={() => { setHelpOpen(false); setOnboardingOpen(true); }}>Replay Tutorial</button>
           </div>
         </section>
       )}
@@ -1384,27 +1476,40 @@ export default function App() {
           >
             <span className="sheet-grab-bar" aria-hidden="true" />
           </button>
-          <label className="search-label" htmlFor="place-search">
-            {isReal ? `Search ${entries.length} real places A–Z` : 'Search public landmarks'}
-          </label>
+          <div className="panel-head">
+            <label className="search-label" htmlFor="place-search">Explore Campus</label>
+            <button type="button" className="panel-close-btn" onClick={() => setPanelOpen(false)} aria-label="Close explore panel">×</button>
+          </div>
           <input
             id="place-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isReal ? 'Hostel, block, canteen, road…' : 'Try AB3, library, canteen…'}
+            placeholder="Search buildings, hostels, canteens…"
           />
           <div className="chips" role="group" aria-label="Category filter">
-            {chips.map((c) => (
+            {chips.filter((c) => ['all', 'academic', 'hostel', 'food', 'sports'].includes(c.id)).map((c) => (
               <button
                 key={c.id}
                 className={category === c.id ? 'chip active' : 'chip'}
                 onClick={() => setCategory(c.id)}
               >
-                {c.id!=='all' && <span className="category-dot" aria-hidden="true" style={{background:campusColor(c.id)}}/>}
                 {c.label}
               </button>
             ))}
+            {chips.some((c) => !['all', 'academic', 'hostel', 'food', 'sports'].includes(c.id)) && (
+              <select
+                className="chip-more-select"
+                aria-label="More categories"
+                value={['all', 'academic', 'hostel', 'food', 'sports'].includes(category) ? '' : category}
+                onChange={(e) => setCategory(e.target.value || 'all')}
+              >
+                <option value="">More…</option>
+                {chips.filter((c) => !['all', 'academic', 'hostel', 'food', 'sports'].includes(c.id)).map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            )}
           </div>
 
           {(favourites.length > 0 || recent.length > 0) && (
@@ -1461,10 +1566,12 @@ export default function App() {
                     <span className="bldg-meta">
                       <span className="bldg-title">{e.name}</span>
                       <span className="bldg-sub">
-                        <span className="bldg-id">{compactLabel(e.name)}</span>
-                        <span className="bldg-cat" style={{color:campusColor(e.category)}}><span className="category-dot" aria-hidden="true" style={{background:campusColor(e.category)}}/>{e.category}</span>
+                        {compactLabel(e.name) !== e.name && (
+                          <span className="bldg-id">{compactLabel(e.name)}</span>
+                        )}
+                        <span className="bldg-cat">{e.category}</span>
                         {distM !== null && (
-                          <span className="bldg-dist">{distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${distM} m`} est.</span>
+                          <span className="bldg-dist">{distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${distM} m`}</span>
                         )}
                       </span>
                     </span>
@@ -1480,95 +1587,66 @@ export default function App() {
 
           {selected && (
             <article className="place-card" aria-label={`About ${selected.name}`}>
-              <h2>{selected.name}</h2>
-              {selected.description && <p>{selected.description}</p>}
-              <dl>
-                <div><dt>Category</dt><dd>{selected.category}</dd></div>
-                {selected.confidence && (
-                  <>
-                    <div><dt>Footprint</dt><dd>{CONFIDENCE_LABELS[selected.confidence.footprint]}</dd></div>
-                    <div><dt>Facade</dt><dd>{CONFIDENCE_LABELS[selected.confidence.facade]}</dd></div>
-                    <div><dt>Height status</dt><dd>{CONFIDENCE_LABELS[selected.confidence.height]}</dd></div>
-                    <div><dt>Location</dt><dd>{CONFIDENCE_LABELS[selected.confidence.location]}</dd></div>
-                    {selected.confidence.photoRefs.length > 0 && (
-                      <div><dt>Photo refs</dt><dd>{selected.confidence.photoRefs.join(', ')} (your reference photos)</dd></div>
-                    )}
-                    <div><dt>Provenance</dt><dd>{selected.confidence.note}</dd></div>
-                  </>
-                )}
-                {selected.height !== undefined && (
-                  <div>
-                    <dt>Height</dt>
-                    <dd>
-                      ~{Math.round(selected.height)} m (
-                      {selected.heightSource === 'tag'
-                        ? 'from OSM height tag'
-                        : selected.heightSource === 'levels'
-                          ? 'from OSM floor count'
-                          : 'estimated by building type'})
-                    </dd>
-                  </div>
-                )}
-                {isReal ? (
-                  <>
-                    <div><dt>Source</dt><dd>
-                      {OSM_ATTRIBUTION}, via Overpass API, fetched{' '}
-                      {new Date(osm.fetchedAt).toLocaleString()}
-                    </dd></div>
-                    {selected.refId && (
-                      <div><dt>OSM feature</dt><dd>
-                        <a
-                          href={`https://www.openstreetmap.org/${selected.refId}`}
-                          target="_blank" rel="noreferrer"
-                        >
-                          {selected.refId}
-                        </a>
-                      </dd></div>
-                    )}
-                    {selected.tags && Object.entries(selected.tags)
-                      .filter(([k]) => ['building', 'amenity', 'leisure', 'highway', 'operator', 'addr:street'].includes(k))
-                      .map(([k, v]) => (
-                        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-                      ))}
-                  </>
-                ) : (
-                  <div><dt>Accuracy</dt><dd>schematic-position / public-name (offline fallback)</dd></div>
-                )}
-              </dl>
-              {(() => {
-                const enc = encyclopediaFor({
-                  name: selected.name, category: selected.category,
-                  tags: selected.tags, height: selected.height,
-                  heightSource: selected.heightSource,
-                });
-                return (
-                  <dl className="encyclopedia" aria-label="Landmark encyclopedia">
-                    <div><dt>Floors</dt><dd>{enc.floors}</dd></div>
-                    <div><dt>What's inside</dt><dd>{enc.whatsInside}</dd></div>
-                    <div>
-                      <dt>Walk from Main Gate</dt>
-                      <dd>
-                        {gateWalk ?? (
-                          <button onClick={walkFromGate}>Calculate</button>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                );
-              })()}
+              {/academic block\s*(1|i)\b|\bab[\s-]?1\b/i.test(selected.name) && (
+                <img className="place-hero-photo" src="images/loading-hero-wide.webp" alt={selected.name} />
+              )}
+              <div className="place-card-head">
+                <h2>{selected.name}</h2>
+                <button type="button" className="panel-close-btn" onClick={() => setSelected(null)} aria-label="Close building details">×</button>
+              </div>
+              <p className="place-desc">
+                {selected.description ??
+                  encyclopediaFor({
+                    name: selected.name, category: selected.category,
+                    tags: selected.tags, height: selected.height,
+                    heightSource: selected.heightSource,
+                  }).whatsInside}
+              </p>
               <div className="row wrap">
+                <button type="button" className="primary" onClick={() => { setRouteTo(selected.id); drawRoute(routeFrom, selected.id); }}>
+                  Directions
+                </button>
+                <button type="button" onClick={() => focusEntry(selected, true)}>
+                  Explore
+                </button>
                 <button
+                  type="button"
                   onClick={() => toggleFavourite(selected.id)}
                   aria-pressed={favourites.includes(selected.id)}
                 >
-                  {favourites.includes(selected.id) ? '★ Favourited' : '☆ Favourite'}
+                  {favourites.includes(selected.id) ? '★ Favorited' : '☆ Favorite'}
                 </button>
-                <button onClick={() => void copyLink(encodeHash({ kind: 'place', id: selected.id }), selected.name)}>
-                  Copy link
-                </button>
-                <button onClick={() => setRouteFrom(selected.id)}>Route from here</button>
-                <button onClick={() => setRouteTo(selected.id)}>Route to here</button>
               </div>
+              <details className="about-model">
+                <summary>About This Model</summary>
+                <dl>
+                  <div><dt>Category</dt><dd>{selected.category}</dd></div>
+                  {selected.confidence && (
+                    <>
+                      <div><dt>Footprint</dt><dd>{CONFIDENCE_LABELS[selected.confidence.footprint]}</dd></div>
+                      <div><dt>Facade</dt><dd>{CONFIDENCE_LABELS[selected.confidence.facade]}</dd></div>
+                      <div><dt>Height status</dt><dd>{CONFIDENCE_LABELS[selected.confidence.height]}</dd></div>
+                      {selected.confidence.photoRefs.length > 0 && (
+                        <div><dt>Photo refs</dt><dd>{selected.confidence.photoRefs.join(', ')}</dd></div>
+                      )}
+                      <div><dt>Provenance</dt><dd>{selected.confidence.note}</dd></div>
+                    </>
+                  )}
+                  {selected.height !== undefined && (
+                    <div><dt>Height</dt><dd>~{Math.round(selected.height)} m ({selected.heightSource})</dd></div>
+                  )}
+                  <div>
+                    <dt>Walk time</dt>
+                    <dd>{gateWalk ?? <button type="button" onClick={walkFromGate}>From Main Gate</button>}</dd>
+                  </div>
+                  {isReal && (
+                    <div>
+                      <dt>Source</dt>
+                      <dd>{OSM_ATTRIBUTION}{selected.refId ? ` · ${selected.refId}` : ''}</dd>
+                    </div>
+                  )}
+                </dl>
+              </details>
             </article>
           )}
 
@@ -1881,7 +1959,7 @@ export default function App() {
         }}
       />
 
-      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && (
+      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && !helpOpen && !settingsOpen && !missionsOpen && !creditsOpen && (
         <div className="dpad-wrap">
           <DirectionalPad
             compass={compass}
@@ -1893,6 +1971,13 @@ export default function App() {
           />
         </div>
       )}
+
+      <GrandWelcome
+        open={grandWelcomeOpen}
+        onBegin={handleGrandBegin}
+        onSkip={handleGrandSkip}
+        onSelectExperience={handleGrandExperience}
+      />
 
       <OnboardingTutorial open={onboardingOpen} onFinish={() => setOnboardingOpen(false)} />
 
