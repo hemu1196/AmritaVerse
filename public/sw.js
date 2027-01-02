@@ -1,13 +1,19 @@
-/* AmritaVerse offline shell: cache-first for same-origin GET, network fallback.
-   OSM/Overpass requests are never cached here (app caches data itself). */
-const CACHE = 'amritaverse-v12.0.0-r2';
+/* AmritaVerse v12.2.0 offline shell:
+   - Network-first for HTML navigations (ensuring returning visitors get the latest release),
+     falling back to the cached shell when offline.
+   - Cache-first (with background refresh) for versioned static same-origin GET assets.
+   - Never caches Overpass / Open-Meteo / external API responses. */
+const CACHE = 'amritaverse-v12.2.0';
+const CORE_ASSETS = ['./', './manifest.webmanifest', './icons/icon-192.png'];
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(['./', './manifest.webmanifest', './icons/icon-192.png']))
+      .then((cache) => cache.addAll(CORE_ASSETS))
       .then(() => self.skipWaiting()),
   );
 });
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
@@ -15,9 +21,29 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim()),
   );
 });
+
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return;
+
+  // Network-first for document navigations so new deployments reach returning visitors immediately
+  if (event.request.mode === 'navigate' || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put('./', copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((hit) => hit || caches.match('./'))),
+    );
+    return;
+  }
+
+  // Cache-first with stale-while-revalidate for versioned static assets
   event.respondWith(
     caches.match(event.request).then((hit) => {
       const network = fetch(event.request)

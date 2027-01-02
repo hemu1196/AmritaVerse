@@ -1,4 +1,4 @@
-> **v12.1 — Grand Welcome & Immersive Campus Simulator:** Full-screen **Grand Welcome** (`Begin Your Journey` + `One Campus. Endless Experiences.` showcase + 6 experience launchers), simplified **Explore Campus** search & `About This Model` details, compact **`© Credits`** popover, **6-item minimal menu**, animated **student avatar walking** (3 cameras), **6-vehicle driving simulation** (4 cameras, `P/R/N/D`, EV battery %, touch pedals), **Campus Missions**, **AI simulation commands**, unified **canonical building name audit**, and **184+ passing tests** with **0 vulnerabilities**.
+> **v12.2.0 — Launch Edition:** Seamless **7.2 km polar radial horizon terrain** with extended southern approach road & GPU-instanced parking, **non-destructive `polygonOffset` depth-biasing** to reduce athletics-track z-fighting, **vehicle headway yielding & brake lights** in the living campus simulation, **verified canonical building IDs** aligned to `campus_meta.json` (separating `Main Canteen` & `MBA Canteen`, fixing `Gargi`, `Mythreyi`, `AB-4`, `AARTC`, `Arogya Sadhanam`, `Vyasa`), **true background tab pause** with clock-delta reset, **network-first HTML service worker** (`amritaverse-v12.2.0`), full **Grand Welcome**, **3 themes**, **Walk (3 cams) / Drive (6 vehicles, 4 cams)**, **Campus Missions**, **Tours**, **AI Assistant (EN/TE/TA)**, and **AR/VR Preview**.
 
 # AmritaVerse
 
@@ -8,9 +8,13 @@
 
 **Designed & Developed by Hemachandra Pinjala** · B.Tech Computer Science & Engineering · Amrita Vishwa Vidyapeetham · 2024–2028. Independent student project — not an official university platform.
 
-**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse · **Building Name Audit:** [docs/building-name-audit.md](docs/building-name-audit.md)
+**Live website:** https://amritaverse.vercel.app/ · **Repository:** https://github.com/hemu1196/AmritaVerse · **Building Name Audit:** [docs/building-name-audit.md](docs/building-name-audit.md) · **Launch Readiness:** [docs/v12.2-launch-readiness.md](docs/v12.2-launch-readiness.md)
 
-## Latest: v11.0.0 (2027-01-02)
+## Latest: v12.2.0 — Launch Edition (2027-01-02)
+- **Seamless World & Non-Destructive Track Bias:** `7.2 km` radial horizon terrain (`src/scene/worldSurroundings.ts`), tangent-aligned dashed markings on the extended southern approach road, and cloned-material `polygonOffset` bias for `GROUND_MainSports`, courts, and roads above `TERRAIN_Campus` without modifying `campus.glb`.
+- **Living Campus Simulation Polish:** Same-edge vehicle headway yielding (`computeYieldFactor`) and GPU-instanced brake lights (`vehBrakeLight`) alongside verified `campus_meta.json` parking yards (`src/scene/campusParking.ts`).
+- **Canonical Directory Audit:** Corrected mismatched IDs (`AB-4`, `Gargi Bhavanam`, `Mythreyi Bhavanam`, `AARTC`, `Arogya Sadhanam`, `Vyasa`, `Main Gate`), separated `Main Canteen` (`way/546394562`) from `MBA Canteen` (`way/380829760`), and added `Agasthya Bhavanam`, `Gauthama Bhavanam`, `Central Kitchen`, `Amrita Ashram`, `Amenity Complex`, and `Guest House Annexe`.
+- **Rendering & PWA Release Engineering:** Proper `visibilitychange` `rAF` pause + clock-delta drain on resume, mobile `dpr`/`shadowSize` caps, conditional material recompile on shadow toggle only, and network-first HTML navigation in `public/sw.js` (`amritaverse-v12.2.0`).
 - **Architectural Upgrades:** `ab1-wing-roofs.glb` (`58.2 KB`, 6-wing terracotta pitched roofs + eaves + ridge caps + solar strips atop AB-1) & `vasishta-roof.glb` (`9.8 KB`, snug terracotta hipped roof + ridge clerestory monitor atop Vasishta Bhavanam), bringing live GLBs to **`14`** (`7.37 MB` / `96,682` tris, all 23 GLBs validated).
 - **WebXR & Exploration Progress:** Interactive AR tabletop rotate (`±15°`), scale (`0.5×–2.0×`), and reset controls; stationary VR landmark cycling (`5` public plazas); local-only visited landmarks tracker (`X/44 · Y%` badge + Reset in Settings).
 - **Theme Parity:** Unified **Midnight Blue**, **Jade Explorer**, and **Violet Horizon** across desktop/mobile navigation, floating `.notice` toast, `.campus-widget-pill`, and WebXR dialog.
