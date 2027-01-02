@@ -217,9 +217,25 @@ export default function App() {
 
   const results: Entry[] = useMemo(() => {
     if (isReal) {
-      const found = searchDirectory(osm.places, query, category as OsmCategory | 'all');
+      // Search against both raw OSM names AND canonical corrected display names (so e.g. both "Mythreyi" & "Maitheyi", "AARTC" & "Automative" match).
       const byId = new Map(entries.map((e) => [e.id, e]));
-      return found.map((p) => byId.get(p.id)!).filter(Boolean);
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        return searchDirectory(osm.places, '', category as OsmCategory | 'all')
+          .map((p) => byId.get(p.id)!)
+          .filter(Boolean);
+      }
+      const rawMatches = searchDirectory(osm.places, query, category as OsmCategory | 'all').map((p) => p.id);
+      const seen = new Set(rawMatches);
+      for (const e of entries) {
+        if (seen.has(e.id)) continue;
+        if (category !== 'all' && e.category !== category) continue;
+        if (e.name.toLowerCase().includes(q)) {
+          rawMatches.push(e.id);
+          seen.add(e.id);
+        }
+      }
+      return rawMatches.map((id) => byId.get(id)!).filter(Boolean);
     }
     const found = searchPlaces(query, category as PlaceCategory | 'all');
     const byId = new Map(entries.map((e) => [e.id, e]));
