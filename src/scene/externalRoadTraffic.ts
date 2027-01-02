@@ -484,18 +484,28 @@ export function buildExternalRoadAndTraffic(
       mainCurve.getTangentAt(u, tmpTan);
       if (a.dir === -1) tmpTan.negate();
 
-      // Gentle junction turn hint for campus vans/EVs near MAIN_JUNCTION_XZ
+      // Smooth T-junction turn: selected campus vans/EVs actually enter north onto CAMPUS_BRANCH_POINTS
       let px = tmpPos.x;
       let pz = tmpPos.z;
       let tx = tmpTan.x;
       let tz = tmpTan.z;
-      if (a.turnsAtJunction && Math.abs(px - MAIN_JUNCTION_XZ[0]) < 18) {
-        const turnT = 1 - Math.abs(px - MAIN_JUNCTION_XZ[0]) / 18;
-        pz -= turnT * turnT * 4.5;
-        tz -= turnT * 0.28;
+      let enteringBranch = false;
+      const distJunc = px - MAIN_JUNCTION_XZ[0];
+      if (a.turnsAtJunction && Math.abs(distJunc) < 28) {
+        enteringBranch = true;
+        // Map approach distance smoothly 0 -> 1 -> 0 along the campus gate connector leg
+        const uTurn = 1 - Math.abs(distJunc) / 28;
+        const smooth = uTurn * uTurn * (3 - 2 * uTurn);
+        const branchPt = branchCurve.getPointAt(Math.min(0.95, smooth * 0.82));
+        const branchTan = branchCurve.getTangentAt(Math.min(0.95, smooth * 0.82));
+        const signOut = distJunc > 0 ? -1 : 1;
+        px = px + (branchPt.x - px) * smooth;
+        pz = pz + (branchPt.z - pz) * smooth;
+        tx = tx * (1 - smooth) + branchTan.x * signOut * smooth;
+        tz = tz * (1 - smooth) + branchTan.z * signOut * smooth;
       }
 
-      const [lx, lz] = indianLeftLaneOffset(tx, tz, 2.35);
+      const [lx, lz] = indianLeftLaneOffset(tx, tz, enteringBranch ? 1.85 : 2.35);
       px += lx;
       pz += lz;
       const py = roadYAt(px, pz);

@@ -975,9 +975,12 @@ export default function App() {
 
       <header className="topbar">
         <div className="topbar-left">
-          <div className="brand">
-            <strong>AmritaVerse</strong>
-            <span className="tagline">Explore Your Campus Beyond Reality</span>
+          <div className="brand brand-lockup">
+            <img src="icons/amritaverse-mark.svg" alt="" width="32" height="32" />
+            <div className="brand-copy">
+              <strong>AmritaVerse</strong>
+              <span className="tagline">Explore Your Campus Beyond Reality</span>
+            </div>
           </div>
           <button
             type="button"
@@ -1170,15 +1173,17 @@ export default function App() {
         </button>
         {creditsOpen && (
           <div className="credits-popover card" role="dialog" aria-label="About AmritaVerse">
-            <div className="credits-brand">
-              <strong className="credits-title">Amrita<span>Verse</span></strong>
-              <span className="credits-tagline">Explore Your Campus Beyond Reality</span>
-              <span className="credits-dev">Designed &amp; Developed by <strong>Hemachandra Pinjala</strong></span>
+            <div className="about-brand">
+              <img src="icons/amritaverse-mark.svg" width="38" height="38" alt="" />
+              <div>
+                <strong>AmritaVerse</strong>
+                <span>Explore Your Campus Beyond Reality</span>
+              </div>
             </div>
-            <p className="credits-attr">
-              Independent student project. Authorized architecture &amp; map data credited to{' '}
-              IDEA-Amrita, {OSM_ATTRIBUTION}, Overture Maps &amp; Open-Meteo.
-            </p>
+            <p className="about-developer">Designed &amp; Developed by <strong>Hemachandra Pinjala</strong></p>
+            <p className="about-simulation">Independent student project. External road extensions &amp; traffic are simulated.</p>
+            <p className="about-map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{OSM_ATTRIBUTION}</a></p>
+            <p className="about-source-credit">Architecture: © IDEA-Amrita/Amrita-3D-Map · Overture Maps. Weather: Open-Meteo.</p>
             <button type="button" onClick={() => { setCreditsOpen(false); setHelpOpen(true); }}>
               About &amp; Full Credits
             </button>
@@ -1428,33 +1433,43 @@ export default function App() {
             <button type="button" onClick={() => setHelpOpen(false)} aria-label="Close help">×</button>
           </div>
           <div className="help-dev-card">
-            <p className="hud-eyebrow">Designer &amp; Developer</p>
+            <div className="about-brand">
+              <img src="icons/amritaverse-mark.svg" width="44" height="44" alt="" />
+              <div>
+                <strong>AmritaVerse</strong>
+                <span>Explore Your Campus Beyond Reality</span>
+              </div>
+            </div>
+            <p className="hud-eyebrow">Designed &amp; Developed by</p>
             <strong>Hemachandra Pinjala</strong>
             <small>B.Tech Computer Science &amp; Engineering · Amrita Vishwa Vidyapeetham · 2024–2028</small>
             <p>
-              AmritaVerse is a student-led immersive campus project combining 3D visualization,
-              geographic information, intelligent navigation, environmental simulation and AR/VR-based
-              education.
+              An interactive campus digital twin for exploration, navigation, immersive simulations and AR/VR learning. Development began on 20 December 2026.
             </p>
             <div className="help-links">
               <a href="https://github.com/hemu1196/AmritaVerse" target="_blank" rel="noreferrer">GitHub Repository</a>
               <a href="https://amritaverse.vercel.app/" target="_blank" rel="noreferrer">Live Website</a>
             </div>
           </div>
-          <h3>Controls</h3>
-          <ul>
-            <li><b>Aerial:</b> drag to orbit, scroll/pinch to zoom, D-pad or Shift-drag to pan.</li>
-            <li><b>Walk:</b> WASD / arrows, Shift run, C camera (1P / OTS / Orbit), E inspect, Space jump.</li>
-            <li><b>Drive:</b> W/S gas &amp; brake/reverse, A/D steer, Space park, C camera, R reset.</li>
-            <li><b>2D map:</b> drag to pan, scroll/pinch to zoom, tap a pin to inspect it.</li>
-          </ul>
-          <p className="help-credits">
-            <b>Credits &amp; Licensing:</b> Application code © Hemachandra Pinjala. {OSM_ATTRIBUTION}.
-            Unified architectural <code>campus.glb</code> © IDEA-Amrita/Amrita-3D-Map (authorized integration; upstream repository has no LICENSE file).
-            Overture Maps · Open-Meteo weather.
-            {isReal ? ` Loaded ${counts} (${osm.sourceKind === 'cache' ? 'cached' : osm.sourceKind === 'snapshot' ? 'offline snapshot' : 'live Overpass'}).` : ''}
-          </p>
-          <p className="help-credits">{PROTOTYPE_BADGE} Students, vehicles, and passenger train movements are fictional simulations — not an official university platform.</p>
+          <details className="about-section">
+            <summary>How to explore</summary>
+            <ul>
+              <li><b>Aerial:</b> drag to orbit, scroll/pinch to zoom, D-pad or Shift-drag to pan.</li>
+              <li><b>Walk:</b> WASD / arrows, Shift run, C camera (1P / OTS / Orbit), E inspect, Space jump.</li>
+              <li><b>Drive:</b> W/S gas &amp; brake/reverse, A/D steer, Space park, C camera, R reset.</li>
+              <li><b>2D map:</b> drag to pan, scroll/pinch to zoom, tap a pin to inspect it.</li>
+            </ul>
+          </details>
+          <p className="help-credits">Independent student project. Traffic, pedestrians and train movements are simulated, not live tracking.</p>
+          <p className="help-credits"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{OSM_ATTRIBUTION}</a></p>
+          <details className="about-section">
+            <summary>Full credits &amp; licenses</summary>
+            <p className="help-credits">
+              Application code © Hemachandra Pinjala. Campus architecture: © IDEA-Amrita/Amrita-3D-Map (authorized integration; upstream repository has no LICENSE file).
+              Map data: {OSM_ATTRIBUTION} · Overture Maps. Weather: Open-Meteo.
+            </p>
+            <p className="help-credits">{PROTOTYPE_BADGE}{isReal ? ` Loaded ${counts} (${osm.sourceKind === 'cache' ? 'cached' : osm.sourceKind === 'snapshot' ? 'offline snapshot' : 'live Overpass'}).` : ''}</p>
+          </details>
           <div className="row wrap">
             <button type="button" onClick={() => { setHelpOpen(false); setGrandWelcomeOpen(true); }}>Replay Welcome</button>
             <button type="button" onClick={() => { setHelpOpen(false); sceneRef.current?.triggerCinematicIntro(); }}>Replay Cinematic Arrival</button>
@@ -1975,7 +1990,7 @@ export default function App() {
         }}
       />
 
-      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && !helpOpen && !settingsOpen && !missionsOpen && !creditsOpen && !assistantOpen && (
+      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && !helpOpen && !settingsOpen && !missionsOpen && !creditsOpen && !assistantOpen && !xrOpen && (
         <div className="dpad-wrap">
           <DirectionalPad
             compass={compass}
