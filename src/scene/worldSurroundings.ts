@@ -112,6 +112,44 @@ function countrysideColor(x: number, z: number, y: number, out: THREE.Color): vo
   }
 }
 
+const ROAD_Z_BASE = 568;
+const ROAD_WAVE_AMP = 14;
+const ROAD_WAVE_FREQ = 0.0014;
+
+/** Centerline Z (local campus.glb metres) of the extended southern approach road. */
+export function approachRoadZ(x: number): number {
+  return ROAD_Z_BASE + Math.sin(x * ROAD_WAVE_FREQ) * ROAD_WAVE_AMP;
+}
+
+/** Derivative dZ/dX of the extended southern approach road centerline. */
+export function approachRoadSlope(x: number): number {
+  return Math.cos(x * ROAD_WAVE_FREQ) * ROAD_WAVE_AMP * ROAD_WAVE_FREQ;
+}
+
+export interface PolygonOffsetBias {
+  factor: number;
+  units: number;
+  renderOrder: number;
+}
+
+/**
+ * Non-destructive depth-bias rules to eliminate coplanar z-fighting streaking
+ * on the athletics ground, courts, and roads inside `campus.glb` without
+ * modifying the authorized GLB binary.
+ */
+export function surfacePolygonOffsetBias(meshName: string): PolygonOffsetBias | null {
+  if (/^GROUND_(MainSports|TennisCourts|YagnavalkyaCourts)/i.test(meshName)) {
+    return { factor: -2, units: -2, renderOrder: 2 };
+  }
+  if (/^(ROADS_Network|ROAD_ab4_site|GROUND_(PoolPaving|LibraryForecourt|Ab3Forecourt|SouthEntrance|MainGateSite))/i.test(meshName)) {
+    return { factor: -1, units: -1, renderOrder: 1 };
+  }
+  if (/^TERRAIN_Campus/i.test(meshName)) {
+    return { factor: 1.5, units: 2, renderOrder: 0 };
+  }
+  return null;
+}
+
 export interface SurroundingsHandle {
   group: THREE.Group;
   roadMaterials: THREE.MeshStandardMaterial[];
@@ -202,7 +240,6 @@ export function buildWorldSurroundings(cfg: SurroundingsConfig = {}): Surroundin
   });
   const dashMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb, transparent: true, opacity: 0.72 });
 
-  const roadZ = 568;
   const buildRoadExtension = (xStart: number, xEnd: number, segs: number) => {
     const rPos: number[] = [];
     const rIdx: number[] = [];
@@ -213,7 +250,7 @@ export function buildWorldSurroundings(cfg: SurroundingsConfig = {}): Surroundin
     for (let i = 0; i <= segs; i++) {
       const t = i / segs;
       const x = xStart + (xEnd - xStart) * t;
-      const z = roadZ + Math.sin(x * 0.0014) * 14;
+      const z = approachRoadZ(x);
       const y = Math.max(-12.6, surroundingsElevation(x, z)) + 0.28;
       rPos.push(x, y, z - halfW, x, y, z + halfW);
       sPos.push(x, y - 0.05, z - halfS, x, y - 0.05, z + halfS);
@@ -242,23 +279,23 @@ export function buildWorldSurroundings(cfg: SurroundingsConfig = {}): Surroundin
   buildRoadExtension(-2900, -480, 28);
   buildRoadExtension(480, 2900, 28);
 
-  // Instanced dashed road markings on extended wings (1 draw call)
+  // Instanced dashed road markings on extended wings (1 draw call, tangent-aligned!)
   const dashGeo = new THREE.PlaneGeometry(5.5, 0.22);
   dashGeo.rotateX(-Math.PI / 2);
   const dashCoords: [number, number, number][] = [];
   for (let x = -2800; x <= -500; x += 18) {
-    const z = roadZ + Math.sin(x * 0.0014) * 14;
+    const z = approachRoadZ(x);
     dashCoords.push([x, Math.max(-12.6, surroundingsElevation(x, z)) + 0.34, z]);
   }
   for (let x = 500; x <= 2800; x += 18) {
-    const z = roadZ + Math.sin(x * 0.0014) * 14;
+    const z = approachRoadZ(x);
     dashCoords.push([x, Math.max(-12.6, surroundingsElevation(x, z)) + 0.34, z]);
   }
   const dashInst = new THREE.InstancedMesh(dashGeo, dashMat, dashCoords.length);
   const dummy = new THREE.Object3D();
   dashCoords.forEach(([x, y, z], i) => {
     dummy.position.set(x, y, z);
-    dummy.rotation.set(0, 0, 0);
+    dummy.rotation.set(0, -Math.atan2(approachRoadSlope(x), 1), 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     dashInst.setMatrixAt(i, dummy.matrix);
@@ -276,7 +313,7 @@ export function buildWorldSurroundings(cfg: SurroundingsConfig = {}): Surroundin
     const x = Math.cos(ang) * rad;
     const z = Math.sin(ang) * rad;
     // Keep southern extended road & rail corridors completely clear!
-    const roadCenterZ = roadZ + Math.sin(x * 0.0014) * 14;
+    const roadCenterZ = approachRoadZ(x);
     if (Math.abs(z - roadCenterZ) < 28) continue;
     if (Math.abs(z - 535) < 22) continue;
     const y = surroundingsElevation(x, z);

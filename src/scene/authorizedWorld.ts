@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY_AGENT_BUDGETS, REF_OFFSET_X, REF_OFFSET_Z } from './authorizedCoord';
 import { LivingCampus, type LivingConfig, type WalkGraphData } from './livingCampus';
-import { buildWorldSurroundings } from './worldSurroundings';
+import { buildWorldSurroundings, surfacePolygonOffsetBias } from './worldSurroundings';
 import { buildCampusParkingGroup } from './campusParking';
 
 export interface AuthorizedBuildingMeta {
@@ -117,6 +117,22 @@ export async function loadAuthorizedWorld(
       if (isRail) {
         const b = new THREE.Box3().setFromObject(child);
         railBox = railBox ? railBox.union(b) : b;
+      }
+
+      const bias = surfacePolygonOffsetBias(nm);
+      if (bias) {
+        child.renderOrder = bias.renderOrder;
+        const cloneBiased = (mat: THREE.Material): THREE.Material => {
+          if (!(mat instanceof THREE.MeshStandardMaterial)) return mat;
+          const c = mat.clone();
+          c.polygonOffset = true;
+          c.polygonOffsetFactor = bias.factor;
+          c.polygonOffsetUnits = bias.units;
+          return c;
+        };
+        child.material = Array.isArray(child.material)
+          ? child.material.map(cloneBiased)
+          : cloneBiased(child.material);
       }
 
       const mats = Array.isArray(child.material) ? child.material : [child.material];

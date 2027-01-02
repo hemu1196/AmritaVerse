@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { surroundingsElevation } from './worldSurroundings';
+import {
+  approachRoadSlope,
+  approachRoadZ,
+  surfacePolygonOffsetBias,
+  surroundingsElevation,
+} from './worldSurroundings';
 
 describe('worldSurroundings continuous horizon terrain', () => {
   it('tucks beneath campus.glb core to prevent z-fighting and rises smoothly into surrounding terrain', () => {
@@ -34,5 +39,26 @@ describe('worldSurroundings continuous horizon terrain', () => {
       const rim = surroundingsElevation(Math.cos(rad) * 6500, Math.sin(rad) * 6500);
       expect(rim).toBeGreaterThan(campusBase + 25);
     }
+  });
+
+  it('computes tangent slope matching extended southern approach road curvature', () => {
+    const x = -1200;
+    const dx = 1;
+    const approx = (approachRoadZ(x + dx) - approachRoadZ(x - dx)) / (2 * dx);
+    expect(approachRoadSlope(x)).toBeCloseTo(approx, 4);
+  });
+
+  it('assigns non-destructive polygonOffset priority to athletics track and road overlays above terrain', () => {
+    const track = surfacePolygonOffsetBias('GROUND_MainSports');
+    const road = surfacePolygonOffsetBias('ROADS_Network');
+    const terrain = surfacePolygonOffsetBias('TERRAIN_Campus');
+    const building = surfacePolygonOffsetBias('Academic_Block_1');
+
+    expect(track).not.toBeNull();
+    expect(road).not.toBeNull();
+    expect(terrain).not.toBeNull();
+    expect(building).toBeNull();
+    expect(track!.factor).toBeLessThan(terrain!.factor);
+    expect(road!.factor).toBeLessThan(terrain!.factor);
   });
 });
