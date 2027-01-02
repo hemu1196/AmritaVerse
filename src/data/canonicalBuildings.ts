@@ -49,3 +49,24 @@ export function resolveCanonicalBuilding(query: string): CanonicalBuilding | nul
     null
   );
 }
+
+/** Verified display-name normalization applied uniformly across Search, Labels, 2D Map & Missions. */
+const DISPLAY_CORRECTIONS: [RegExp, string][] = [
+  [/\bamrita automative research\s*&\s*testing centre\b/i, 'Amrita Automotive Research & Technology Centre (AARTC)'],
+  [/\bmaitheyi bhavanam\b/i, 'Mythreyi Bhavanam'],
+  [/\baroyga sadhanam\s*[-–]?\s*boys gym\b/i, 'Arogya Sadhanam (Boys Gym)'],
+  [/\bvyasa maharishi bhavanam\b/i, 'Sri Vyasa Maharshi Bhavanam'],
+  [/\bacademic block 3\s*[-–]\s*international school of law\b/i, 'Academic Block 3 — School of Law'],
+  [/\bschool of agriculture\s*[-–]?\s*farm\b/i, 'School of Agricultural Sciences — Farm'],
+  [/\bamrita playground\s*[-–]\s*agastya\/gautama bhavanam\b/i, 'Agasthya & Gauthama Playground'],
+];
+
+export function canonicalDisplayName(rawName: string): string {
+  let name = rawName.trim();
+  for (const [pattern, replacement] of DISPLAY_CORRECTIONS) {
+    if (pattern.test(name)) {
+      name = name.replace(pattern, replacement);
+    }
+  }
+  return name;
+}
