@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { QUALITY_AGENT_BUDGETS, REF_OFFSET_X, REF_OFFSET_Z } from './authorizedCoord';
 import { LivingCampus, type LivingConfig, type WalkGraphData } from './livingCampus';
+import { buildWorldSurroundings } from './worldSurroundings';
+import { buildCampusParkingGroup } from './campusParking';
 
 export interface AuthorizedBuildingMeta {
   id: string;
@@ -319,6 +321,15 @@ export async function loadAuthorizedWorld(
       return hits.length > 0 ? hits[0].point.y : 0;
     };
 
+    // ---- Seamless Radial Terrain Horizon, Extended Approach Road & Countryside Groves ----
+    const surroundings = buildWorldSurroundings();
+    group.add(surroundings.group);
+    roadMaterials.push(...surroundings.roadMaterials);
+
+    // ---- GPU-Instanced Campus Parking Lots (Cars, Buses, Vans, EVs, Two-Wheelers) ----
+    const parkingGroup = buildCampusParkingGroup((lx, lz) => getGroundHeight(lx + REF_OFFSET_X, lz + REF_OFFSET_Z));
+    group.add(parkingGroup);
+
     const setQuality = (q: 'low' | 'medium' | 'high' | 'ultra') => {
       const budget = QUALITY_AGENT_BUDGETS[q];
       // Instanced meshes draw in 1 call regardless of count — keep hills lush even on low tier!
@@ -394,6 +405,7 @@ export async function loadAuthorizedWorld(
 
     const dispose = () => {
       living.dispose();
+      surroundings.dispose();
       group.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();

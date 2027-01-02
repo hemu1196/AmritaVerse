@@ -473,16 +473,16 @@ export class CampusScene {
   }
   get inclination() { return this.polar; }
   zoomBy(factor: number) {
-    this.radius = THREE.MathUtils.clamp(this.radius * factor, 32, 3000);
+    this.radius = THREE.MathUtils.clamp(this.radius * factor, 32, 1550);
   }
   resetCamera() {
     if (this.mode !== 'aerial') this.setMode('aerial');
     const view= this.osm ? campusOverview(this.osm.campusBoundary?.polygon ??
-      this.osm.buildings.flatMap(b=>b.polygon),this.camera.aspect,.56,.78) : {x:0,z:0,radius:340,azimuth:.55,polar:.84};
+      this.osm.buildings.flatMap(b=>b.polygon),this.camera.aspect,.66,.86) : {x:0,z:0,radius:340,azimuth:.55,polar:.84};
     this.tween = {
       t: 0, dur: 1.1,
       fromT: this.orbitTarget.clone(), toT: new THREE.Vector3(view.x, 0, view.z),
-      fromR: this.radius, toR: view.radius,
+      fromR: this.radius, toR: Math.min(view.radius, this.isSmall ? 920 : 1080),
       fromAz: this.azimuth, toAz: view.azimuth,
     };
     this.polar = view.polar;
@@ -1349,10 +1349,10 @@ export class CampusScene {
     this.player.set(this.spawn[0], EYE_HEIGHT, this.spawn[1]);
     this.placeCarOnRoad(this.spawn[0], this.spawn[1]);
     // Panoramic architectural-miniature framing showing core campus + distant Western Ghats
-    const view = campusOverview(data.campusBoundary?.polygon ?? data.buildings.flatMap(b=>b.polygon),this.camera.aspect,.56,.78);
+    const view = campusOverview(data.campusBoundary?.polygon ?? data.buildings.flatMap(b=>b.polygon),this.camera.aspect,.66,.86);
     this.orbitTarget.set(view.x, 0, view.z);
-    // Start at a readable architectural scale; Home fits the entire campus.
-    this.radius = Math.min(view.radius, this.isSmall ? 1100 : 1380);
+    // Start at a readable architectural scale; Home fits the entire campus prominently.
+    this.radius = Math.min(view.radius, this.isSmall ? 920 : 1060);
     this.polar = view.polar;
     this.azimuth = view.azimuth;
     this.tween = null;
@@ -1826,7 +1826,7 @@ export class CampusScene {
         const [p1, p2] = [...pointers.values()];
         const pinch = Math.hypot(p1.x - p2.x, p1.y - p2.y);
         if (lastPinch > 0 && this.mode === 'aerial') {
-          this.radius = THREE.MathUtils.clamp(this.radius * (lastPinch / pinch), 35, 3000);
+          this.radius = THREE.MathUtils.clamp(this.radius * (lastPinch / pinch), 35, 1550);
         }
         lastPinch = pinch;
         return;
@@ -1875,7 +1875,7 @@ export class CampusScene {
         if (this.mode !== 'aerial') return;
         e.preventDefault();
         this.tween = null;
-        this.radius = THREE.MathUtils.clamp(this.radius * (1 + Math.sign(e.deltaY) * 0.09), 35, 3000);
+        this.radius = THREE.MathUtils.clamp(this.radius * (1 + Math.sign(e.deltaY) * 0.09), 35, 1550);
       },
       { passive: false },
     );

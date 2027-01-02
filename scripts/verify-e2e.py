@@ -112,9 +112,12 @@ def main() -> None:
                 # 2. Real pointer drag test on mobile 390x844
                 if label == "390x844":
                     gw_skip = pg.locator(".gw-skip")
-                    if gw_skip.count() > 0:
+                    try:
+                        gw_skip.wait_for(state="visible", timeout=3000)
                         gw_skip.click()
                         time.sleep(0.3)
+                    except Exception:
+                        pass
                     skip_btn = pg.locator(".onb-skip")
                     if skip_btn.count() > 0:
                         skip_btn.click()
