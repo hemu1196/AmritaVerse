@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeActiveCounts } from './livingCampus';
+import { computeActiveCounts, computeYieldFactor } from './livingCampus';
 
 describe('living campus quality budgets & presets', () => {
   it('returns zero agents when disabled', () => {
@@ -23,5 +23,12 @@ describe('living campus quality budgets & presets', () => {
     });
     expect(night.pedestrians).toBeLessThan(60);
     expect(night.vehicles).toBeLessThan(30);
+  });
+
+  it('yields smoothly when another vehicle is close ahead on the same edge', () => {
+    expect(computeYieldFactor(0.1, 0.9, 40)).toBe(1);
+    expect(computeYieldFactor(0.5, 0.65, 40)).toBeLessThan(1);
+    expect(computeYieldFactor(0.5, 0.56, 40)).toBe(0);
+    expect(computeYieldFactor(0.7, 0.2, 40)).toBe(1); // behind, not ahead
   });
 });

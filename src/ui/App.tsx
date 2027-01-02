@@ -931,7 +931,7 @@ export default function App() {
   useEffect(() => () => { ambienceRef.current?.dispose(); }, []);
 
   return (
-    <div data-accent={accent} className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}${panelOpen ? ' panel-open' : ''}`}>
+    <div data-accent={accent} data-mode={mode} className={`app${photoMode ? ' photo-mode-on' : ''}${darkUi ? ' dark-ui' : ''}${largeText ? ' large-text' : ''}${panelOpen ? ' panel-open' : ''}`}>
       {webglOk && !sceneError && (
         <div ref={mountRef} className="viewport" aria-label="3D campus view" />
       )}

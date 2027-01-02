@@ -30,6 +30,26 @@ interface AgentEdgeState {
 const PED_CLOTHING = [0x2563eb, 0x0d9488, 0xd97706, 0x9333ea, 0xe11d48, 0xf8fafc, 0x475569, 0x16a34a];
 const VEH_COLORS = [0x1d4ed8, 0x0f766e, 0xe2e8f0, 0xdc2626, 0xf59e0b, 0x334155, 0x22c55e];
 
+/**
+ * Pure headway-yielding speed multiplier for vehicles travelling along the same
+ * directed graph edge (u -> v). Returns 0 when within stopGapM, scales smoothly
+ * from 0..1 across stopGapM..safeGapM, and returns 1 when unobstructed or behind.
+ */
+export function computeYieldFactor(
+  myT: number,
+  aheadT: number,
+  edgeLenM: number,
+  safeGapM = 11.5,
+  stopGapM = 5.2,
+): number {
+  const delta = aheadT - myT;
+  if (delta <= 0) return 1;
+  const distM = delta * Math.max(1, edgeLenM);
+  if (distM <= stopGapM) return 0;
+  if (distM >= safeGapM) return 1;
+  return (distM - stopGapM) / (safeGapM - stopGapM);
+}
+
 export function computeActiveCounts(cfg: LivingConfig): { pedestrians: number; vehicles: number } {
   if (!cfg.enabled) return { pedestrians: 0, vehicles: 0 };
   const budget = QUALITY_AGENT_BUDGETS[cfg.quality];
@@ -56,6 +76,7 @@ export class LivingCampus {
   private vehBody: THREE.InstancedMesh;
   private vehCabin: THREE.InstancedMesh;
   private vehHeadlight: THREE.InstancedMesh;
+  private vehBrakeLight: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private maxPeds = QUALITY_AGENT_BUDGETS.ultra.pedestrians;
   private maxVehs = QUALITY_AGENT_BUDGETS.ultra.vehicles;
@@ -140,6 +161,11 @@ export class LivingCampus {
       new THREE.MeshBasicMaterial({ color: 0xfff4c2 }),
       this.maxVehs,
     );
+    this.vehBrakeLight = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.95, 0.16, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xff2d2d }),
+      this.maxVehs,
+    );
     for (let i = 0; i < this.maxVehs; i++) {
       col.setHex(VEH_COLORS[i % VEH_COLORS.length]);
       this.vehBody.setColorAt(i, col);
@@ -152,8 +178,9 @@ export class LivingCampus {
     this.vehBody.frustumCulled = false;
     this.vehCabin.frustumCulled = false;
     this.vehHeadlight.frustumCulled = false;
+    this.vehBrakeLight.frustumCulled = false;
 
-    this.group.add(this.pedBody, this.pedHead, this.pedBag, this.vehBody, this.vehCabin, this.vehHeadlight);
+    this.group.add(this.pedBody, this.pedHead, this.pedBag, this.vehBody, this.vehCabin, this.vehHeadlight, this.vehBrakeLight);
     this.applyConfig(this.cfg);
   }
 
@@ -180,12 +207,12 @@ export class LivingCampus {
     this.update(0);
   }
 
-  private advance(a: AgentEdgeState, dt: number) {
+  private advance(a: AgentEdgeState, dt: number, speedFactor = 1) {
     const na = this.graph.nodes[a.u];
     const nb = this.graph.nodes[a.v];
     if (!na || !nb) return;
     const len = Math.max(1, Math.hypot(nb[0] - na[0], nb[2] - na[2]));
-    a.t += (a.speed * dt) / len;
+    a.t += (a.speed * speedFactor * dt) / len;
     if (a.t >= 1) {
       const prev = a.u;
       a.u = a.v;
@@ -232,19 +259,36 @@ export class LivingCampus {
       this.pedBag.setMatrixAt(i, d.matrix);
     }
 
+    let brakeCount = 0;
     for (let i = 0; i < this.activeVehs; i++) {
       const a = this.vehs[i];
-      if (dt > 0) this.advance(a, dt);
       const na = nodes[a.u], nb = nodes[a.v];
       if (!na || !nb) continue;
       const dx = nb[0] - na[0], dz = nb[2] - na[2];
       const len = Math.max(0.01, Math.hypot(dx, dz));
+      let yieldFactor = 1;
+      if (dt > 0) {
+        // Same-edge headway yielding (prevents vehicles clipping through each other)
+        for (let j = 0; j < this.activeVehs; j++) {
+          if (i === j) continue;
+          const b = this.vehs[j];
+          if (b.u === a.u && b.v === a.v && b.t > a.t) {
+            const yf = computeYieldFactor(a.t, b.t, len);
+            if (yf < yieldFactor) yieldFactor = yf;
+          }
+        }
+        this.advance(a, dt, yieldFactor);
+      }
+      const na2 = nodes[a.u], nb2 = nodes[a.v];
+      if (!na2 || !nb2) continue;
+      const dx2 = nb2[0] - na2[0], dz2 = nb2[2] - na2[2];
+      const len2 = Math.max(0.01, Math.hypot(dx2, dz2));
       // Indian left-hand lane offset (~1.15 m left of travel vector)
-      const lx = dz / len, lz = -dx / len;
-      const vx = na[0] + dx * a.t + lx * 1.15;
-      const vy = na[1] + (nb[1] - na[1]) * a.t;
-      const vz = na[2] + dz * a.t + lz * 1.15;
-      const yaw = Math.atan2(dx, dz);
+      const lx = dz2 / len2, lz = -dx2 / len2;
+      const vx = na2[0] + dx2 * a.t + lx * 1.15;
+      const vy = na2[1] + (nb2[1] - na2[1]) * a.t;
+      const vz = na2[2] + dz2 * a.t + lz * 1.15;
+      const yaw = Math.atan2(dx2, dz2);
       const isBus = a.kind === 0;
       const sx = isBus ? 1.25 : a.kind === 4 ? 0.55 : 0.95;
       const sy = isBus ? 1.85 : a.kind === 4 ? 0.8 : 0.95;
@@ -267,7 +311,16 @@ export class LivingCampus {
         d.updateMatrix();
         this.vehHeadlight.setMatrixAt(i, d.matrix);
       }
+
+      if (yieldFactor < 0.85) {
+        d.position.set(vx - Math.sin(yaw) * (1.92 * sz), vy + 0.55 * sy, vz - Math.cos(yaw) * (1.92 * sz));
+        d.rotation.set(0, yaw, 0);
+        d.scale.set(sx, 1, 1);
+        d.updateMatrix();
+        this.vehBrakeLight.setMatrixAt(brakeCount++, d.matrix);
+      }
     }
+    this.vehBrakeLight.count = brakeCount;
 
     this.pedBody.instanceMatrix.needsUpdate = true;
     this.pedHead.instanceMatrix.needsUpdate = true;
@@ -275,6 +328,7 @@ export class LivingCampus {
     this.vehBody.instanceMatrix.needsUpdate = true;
     this.vehCabin.instanceMatrix.needsUpdate = true;
     if (this.nightLights) this.vehHeadlight.instanceMatrix.needsUpdate = true;
+    if (brakeCount > 0) this.vehBrakeLight.instanceMatrix.needsUpdate = true;
   }
 
   dispose() {

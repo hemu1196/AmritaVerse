@@ -1433,7 +1433,9 @@ html, body, #root, .app { max-width: 100vw; overflow-x: hidden; }
 @media (max-width: 760px) {
   .credits-wrap { left: 0.55rem; right: auto; bottom: calc(64px + env(safe-area-inset-bottom)); }
   .credits-popover { left: 0; right: auto; }
-  .panel-open .credits-wrap { display: none; }
+  .panel-open .credits-wrap,
+  .app[data-mode="walk"] .credits-wrap,
+  .app[data-mode="drive"] .credits-wrap { display: none; }
 }
 
 /* About Developer card in Help modal */
