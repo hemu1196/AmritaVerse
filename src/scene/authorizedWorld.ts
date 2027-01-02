@@ -3,6 +3,7 @@ import { QUALITY_AGENT_BUDGETS, REF_OFFSET_X, REF_OFFSET_Z } from './authorizedC
 import { LivingCampus, type LivingConfig, type WalkGraphData } from './livingCampus';
 import { buildWorldSurroundings, surfacePolygonOffsetBias } from './worldSurroundings';
 import { buildCampusParkingGroup } from './campusParking';
+import { buildExternalRoadAndTraffic } from './externalRoadTraffic';
 
 export interface AuthorizedBuildingMeta {
   id: string;
@@ -337,10 +338,15 @@ export async function loadAuthorizedWorld(
       return hits.length > 0 ? hits[0].point.y : 0;
     };
 
-    // ---- Seamless Radial Terrain Horizon, Extended Approach Road & Countryside Groves ----
+    // ---- Seamless Radial Terrain Horizon & Countryside Groves ----
     const surroundings = buildWorldSurroundings();
     group.add(surroundings.group);
     roadMaterials.push(...surroundings.roadMaterials);
+
+    // ---- Continuous External Main Road, Smooth T-Junction & Fictional Left-Hand Traffic ----
+    const externalRoad = buildExternalRoadAndTraffic((lx, lz) => getGroundHeight(lx + REF_OFFSET_X, lz + REF_OFFSET_Z));
+    group.add(externalRoad.group);
+    roadMaterials.push(...externalRoad.roadMaterials);
 
     // ---- GPU-Instanced Campus Parking Lots (Cars, Buses, Vans, EVs, Two-Wheelers) ----
     const parkingGroup = buildCampusParkingGroup((lx, lz) => getGroundHeight(lx + REF_OFFSET_X, lz + REF_OFFSET_Z));
@@ -389,6 +395,7 @@ export async function loadAuthorizedWorld(
         palmCrown.position.x = 0;
       }
       living.update(dt);
+      externalRoad.update(dt, { night: opts.night, rain: opts.rain });
 
       train.visible = opts.trainOn;
       if (opts.trainOn) {
@@ -422,6 +429,7 @@ export async function loadAuthorizedWorld(
     const dispose = () => {
       living.dispose();
       surroundings.dispose();
+      externalRoad.dispose();
       group.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();

@@ -1163,24 +1163,24 @@ export default function App() {
           type="button"
           className="credits-btn"
           aria-expanded={creditsOpen}
-          aria-label="Map and asset attribution"
+          aria-label="About AmritaVerse and attribution"
           onClick={() => setCreditsOpen((v) => !v)}
         >
           © Credits
         </button>
         {creditsOpen && (
-          <div className="credits-popover card" role="dialog" aria-label="Attribution and credits">
-            <p>
-              <strong>Map Data:</strong> {OSM_ATTRIBUTION}
-            </p>
-            <p>
-              <strong>Architecture:</strong> © IDEA-Amrita/Amrita-3D-Map (authorized integration) · Overture Maps
-            </p>
-            <p>
-              <strong>Weather:</strong> Open-Meteo (live Coimbatore feed when online)
+          <div className="credits-popover card" role="dialog" aria-label="About AmritaVerse">
+            <div className="credits-brand">
+              <strong className="credits-title">Amrita<span>Verse</span></strong>
+              <span className="credits-tagline">Explore Your Campus Beyond Reality</span>
+              <span className="credits-dev">Designed &amp; Developed by <strong>Hemachandra Pinjala</strong></span>
+            </div>
+            <p className="credits-attr">
+              Independent student project. Authorized architecture &amp; map data credited to{' '}
+              IDEA-Amrita, {OSM_ATTRIBUTION}, Overture Maps &amp; Open-Meteo.
             </p>
             <button type="button" onClick={() => { setCreditsOpen(false); setHelpOpen(true); }}>
-              About &amp; full credits
+              About &amp; Full Credits
             </button>
           </div>
         )}
@@ -1975,7 +1975,7 @@ export default function App() {
         }}
       />
 
-      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && !helpOpen && !settingsOpen && !missionsOpen && !creditsOpen && (
+      {mode === 'aerial' && view === '3d' && webglOk && !sceneError && !photoMode && !arrival && !tour && !compare && !helpOpen && !settingsOpen && !missionsOpen && !creditsOpen && !assistantOpen && (
         <div className="dpad-wrap">
           <DirectionalPad
             compass={compass}

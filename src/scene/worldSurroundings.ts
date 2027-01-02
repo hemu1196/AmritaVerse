@@ -223,85 +223,9 @@ export function buildWorldSurroundings(cfg: SurroundingsConfig = {}): Surroundin
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // ---- 2. Extended External Approach Road (East-West south edge continuation) ----
-  const roadMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4048,
-    roughness: 0.86,
-    metalness: 0.04,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
-  roadMaterials.push(roadMat);
-  const shoulderMat = new THREE.MeshStandardMaterial({
-    color: 0x7c6850,
-    roughness: 0.98,
-    polygonOffset: true,
-    polygonOffsetFactor: -0.5,
-  });
-  const dashMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb, transparent: true, opacity: 0.72 });
-
-  const buildRoadExtension = (xStart: number, xEnd: number, segs: number) => {
-    const rPos: number[] = [];
-    const rIdx: number[] = [];
-    const sPos: number[] = [];
-    const sIdx: number[] = [];
-    const halfW = 5.2;
-    const halfS = 7.4;
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      const x = xStart + (xEnd - xStart) * t;
-      const z = approachRoadZ(x);
-      const y = Math.max(-12.6, surroundingsElevation(x, z)) + 0.28;
-      rPos.push(x, y, z - halfW, x, y, z + halfW);
-      sPos.push(x, y - 0.05, z - halfS, x, y - 0.05, z + halfS);
-      if (i < segs) {
-        const k = i * 2;
-        rIdx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
-        sIdx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
-      }
-    }
-    const rGeo = new THREE.BufferGeometry();
-    rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
-    rGeo.setIndex(rIdx);
-    rGeo.computeVertexNormals();
-    const rMesh = new THREE.Mesh(rGeo, roadMat);
-    rMesh.receiveShadow = true;
-    group.add(rMesh);
-
-    const sGeo = new THREE.BufferGeometry();
-    sGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
-    sGeo.setIndex(sIdx);
-    sGeo.computeVertexNormals();
-    const sMesh = new THREE.Mesh(sGeo, shoulderMat);
-    sMesh.receiveShadow = true;
-    group.add(sMesh);
-  };
-  buildRoadExtension(-2900, -480, 28);
-  buildRoadExtension(480, 2900, 28);
-
-  // Instanced dashed road markings on extended wings (1 draw call, tangent-aligned!)
-  const dashGeo = new THREE.PlaneGeometry(5.5, 0.22);
-  dashGeo.rotateX(-Math.PI / 2);
-  const dashCoords: [number, number, number][] = [];
-  for (let x = -2800; x <= -500; x += 18) {
-    const z = approachRoadZ(x);
-    dashCoords.push([x, Math.max(-12.6, surroundingsElevation(x, z)) + 0.34, z]);
-  }
-  for (let x = 500; x <= 2800; x += 18) {
-    const z = approachRoadZ(x);
-    dashCoords.push([x, Math.max(-12.6, surroundingsElevation(x, z)) + 0.34, z]);
-  }
-  const dashInst = new THREE.InstancedMesh(dashGeo, dashMat, dashCoords.length);
+  // Note: Continuous East-West external approach road & T-junction are now built in
+  // `externalRoadTraffic.ts` (zero duplicate road geometry or central gap).
   const dummy = new THREE.Object3D();
-  dashCoords.forEach(([x, y, z], i) => {
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(0, -Math.atan2(approachRoadSlope(x), 1), 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    dashInst.setMatrixAt(i, dummy.matrix);
-  });
-  dashInst.instanceMatrix.needsUpdate = true;
-  group.add(dashInst);
 
   // ---- 3. GPU-Instanced Countryside Coconut & Tropical Groves (Zone B) ----
   const treePositions: [number, number, number, number][] = [];
