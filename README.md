@@ -6,7 +6,7 @@
 
 **Immersive Smart Campus & Educational Digital Twin**
 
-[![Launch Edition](https://img.shields.io/badge/Release-v12.2.0-2563EB)](https://github.com/hemu1196/AmritaVerse/releases/tag/v12.2.0)
+[![Release](https://img.shields.io/badge/Release-v12.2.1-2563EB)](https://github.com/hemu1196/AmritaVerse/releases)
 [![Live Demo](https://img.shields.io/badge/Live-AmritaVerse-0891B2)](https://amritaverse.vercel.app/)
 [![License](https://img.shields.io/badge/Code-MIT-22C55E)](LICENSE)
 

@@ -4,6 +4,7 @@ import { LivingCampus, type LivingConfig, type WalkGraphData } from './livingCam
 import { buildWorldSurroundings, surfacePolygonOffsetBias } from './worldSurroundings';
 import { buildCampusParkingGroup } from './campusParking';
 import { buildExternalRoadAndTraffic } from './externalRoadTraffic';
+import { advanceTrain, buildPassengerTrain, longestRailPath, trainCarDistance } from './passengerTrain';
 
 export interface AuthorizedBuildingMeta {
   id: string;
@@ -92,6 +93,7 @@ export async function loadAuthorizedWorld(
     group.position.set(REF_OFFSET_X, 0, REF_OFFSET_Z);
     const campusRoot = gltf.scene;
     group.add(campusRoot);
+    group.updateMatrixWorld(true);
 
     const buildingsByMesh = new Map<string, AuthorizedBuildingMeta>();
     for (const b of meta.buildings ?? []) {
@@ -99,9 +101,10 @@ export async function loadAuthorizedWorld(
     }
 
     const groundMeshes: THREE.Object3D[] = [];
+    const railMeshes: THREE.Object3D[] = [];
     const roadMaterials: THREE.MeshStandardMaterial[] = [];
     const waterMaterials: THREE.MeshStandardMaterial[] = [];
-    let railBox: THREE.Box3 | null = null;
+    const railBox = new THREE.Box3();
 
     campusRoot.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -116,8 +119,8 @@ export async function loadAuthorizedWorld(
 
       if (isTerrain || isRoad) groundMeshes.push(child);
       if (isRail) {
-        const b = new THREE.Box3().setFromObject(child);
-        railBox = railBox ? railBox.union(b) : b;
+        railMeshes.push(child);
+        railBox.union(new THREE.Box3().setFromObject(child));
       }
 
       const bias = surfacePolygonOffsetBias(nm);
@@ -290,49 +293,32 @@ export async function loadAuthorizedWorld(
     }
     group.add(ecoGroup);
 
-    // ---- Continuous Fictional Passenger Train (locked onto exact real OSM railway curve!) ----
-    const train = new THREE.Group();
-    train.name = 'demo-passenger-train';
-    const locoMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.45 });
-    const coachMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.25 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.4 });
-    const loco = new THREE.Mesh(new THREE.BoxGeometry(16, 4.2, 3.1), locoMat);
-    loco.position.set(0, 2.3, 0);
-    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), hlMat);
-    hl.position.set(8.05, 2.2, 0);
-    train.add(loco, hl);
-    for (let c = 1; c <= 4; c++) {
-      const coach = new THREE.Mesh(new THREE.BoxGeometry(19, 3.9, 3.0), coachMat);
-      coach.position.set(-c * 20.5, 2.15, 0);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(19.05, 0.55, 3.06), stripeMat);
-      stripe.position.set(-c * 20.5, 2.0, 0);
-      train.add(coach, stripe);
-    }
-    const rBox = railBox ?? new THREE.Box3(new THREE.Vector3(-750, -14, 385), new THREE.Vector3(740, -4, 535));
-    // Build exact real-world railway curve from OSM snapshot (pick longest track)
-    let longestTrack: { x: number; z: number }[] = [];
-    for (const rw of osmRailways ?? []) {
-      if (rw.points.length > longestTrack.length) longestTrack = rw.points;
-    }
-    let railCurve: THREE.CatmullRomCurve3 | null = null;
-    if (longestTrack.length >= 2) {
-      const sorted = [...longestTrack].sort((a, b) => a.x - b.x);
-      const pts = sorted.map((p) => new THREE.Vector3(p.x - REF_OFFSET_X, -12, p.z - REF_OFFSET_Z));
-      railCurve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.15);
-    }
+    // ---- Continuous Fictional 5-Car Passenger Train (each coach follows real OSM rail arc-length!) ----
+    const stock = buildPassengerTrain();
+    const train = stock.group;
+    const path = longestRailPath(osmRailways ?? []);
+    // Preserve OSM vertex order; sorting by X can distort curved track geometry
+    const fallbackBox = railBox.isEmpty() ? null : railBox.clone().translate(new THREE.Vector3(-REF_OFFSET_X, 0, -REF_OFFSET_Z));
+    const pts = path.length >= 2
+      ? path.map((p) => new THREE.Vector3(p.x - REF_OFFSET_X, -12, p.z - REF_OFFSET_Z))
+      : fallbackBox
+        ? [new THREE.Vector3(fallbackBox.min.x, -12, fallbackBox.min.z), new THREE.Vector3(fallbackBox.max.x, -12, fallbackBox.max.z)]
+        : [];
+    const railCurve = pts.length >= 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : null;
+    const trackLength = railCurve?.getLength() ?? 0;
+    train.visible = false;
     group.add(train);
 
     // ---- Living Campus GPU-Instanced Pedestrians & Vehicles ----
     const living = new LivingCampus(walkData);
     group.add(living.group);
 
-    // ---- Ground Height Raycaster ----
+    // ---- Ground Height Raycaster (WORLD coordinates!) ----
     const rc = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
     const origin = new THREE.Vector3();
     const getGroundHeight = (ax: number, az: number): number => {
-      origin.set(ax - REF_OFFSET_X, 650, az - REF_OFFSET_Z);
+      origin.set(ax, 650, az);
       rc.set(origin, down);
       const hits = rc.intersectObjects(groundMeshes, false);
       return hits.length > 0 ? hits[0].point.y : 0;
@@ -376,7 +362,7 @@ export async function loadAuthorizedWorld(
       return null;
     };
 
-    let trainT = 0.25;
+    let trainDistance = trackLength * 0.28;
     const trainPos = new THREE.Vector3();
     const update = (
       dt: number,
@@ -397,33 +383,35 @@ export async function loadAuthorizedWorld(
       living.update(dt);
       externalRoad.update(dt, { night: opts.night, rain: opts.rain });
 
-      train.visible = opts.trainOn;
-      if (opts.trainOn) {
-        trainT = (trainT + dt * 0.018) % 1;
-        if (railCurve) {
-          const p = railCurve.getPointAt(trainT);
-          const tan = railCurve.getTangentAt(trainT);
-          const ty = getGroundHeight(p.x + REF_OFFSET_X, p.z + REF_OFFSET_Z);
-          trainPos.set(p.x, ty + 0.18, p.z);
-          train.position.copy(trainPos);
-          train.rotation.y = -Math.atan2(tan.z, tan.x);
-        } else {
-          const x0 = rBox.min.x - 100;
-          const x1 = rBox.max.x + 100;
-          const tx = x0 + (x1 - x0) * trainT;
-          const tz = rBox.min.z + (rBox.max.z - rBox.min.z) * trainT;
-          const ty = getGroundHeight(tx + REF_OFFSET_X, tz + REF_OFFSET_Z);
-          trainPos.set(tx, ty + 0.18, tz);
-          train.position.copy(trainPos);
-          train.rotation.y = -Math.atan2(rBox.max.z - rBox.min.z, rBox.max.x - rBox.min.x);
-        }
-        hl.visible = opts.night;
+      train.visible = opts.trainOn && !!railCurve && trackLength > 20;
+      if (train.visible && railCurve) {
+        trainDistance = advanceTrain(trainDistance, dt, trackLength, stock.cars.length);
+        stock.cars.forEach((car, i) => {
+          const d = trainCarDistance(trainDistance, i, trackLength);
+          if (d === null) {
+            car.visible = false;
+            return;
+          }
+          car.visible = true;
+          const u = Math.min(1, Math.max(0, d / trackLength));
+          const p = railCurve.getPointAt(u);
+          const tangent = railCurve.getTangentAt(u);
+          // Sample rail height in scene/world coordinates
+          rc.set(origin.set(p.x + REF_OFFSET_X, 650, p.z + REF_OFFSET_Z), down);
+          const railY = rc.intersectObjects(railMeshes, false)[0]?.point.y;
+          const groundY = rc.intersectObjects(groundMeshes, false)[0]?.point.y;
+          car.position.set(p.x, (railY ?? groundY ?? -12) + 0.06, p.z);
+          car.rotation.y = -Math.atan2(tangent.z, tangent.x);
+          if (i === 0) trainPos.copy(car.position);
+        });
+        stock.wheels.forEach((w) => { w.rotation.z -= (dt * 19) / 0.48; });
+        stock.headlight.visible = opts.night;
       }
     };
 
     const getTrainDistanceTo = (ax: number, az: number): number => {
       const rx = ax - REF_OFFSET_X, rz = az - REF_OFFSET_Z;
-      return Math.hypot(rx - trainPos.x, rz - trainPos.z);
+      return train.visible && stock.cars[0].visible ? Math.hypot(rx - trainPos.x, rz - trainPos.z) : Infinity;
     };
 
     const dispose = () => {
