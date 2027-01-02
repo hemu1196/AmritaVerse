@@ -3,7 +3,7 @@
      falling back to the cached shell when offline.
    - Cache-first (with background refresh) for versioned static same-origin GET assets.
    - Never caches Overpass / Open-Meteo / external API responses. */
-const CACHE = 'amritaverse-v12.2.0';
+const CACHE = 'amritaverse-v12.2.1';
 const CORE_ASSETS = ['./', './manifest.webmanifest', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

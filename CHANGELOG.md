@@ -4,6 +4,13 @@
 - Integrated PR #13 UI clearance fixes and XR capability tests; updated the development test runner to resolve all three npm audit findings.
 - See [visual and provenance notes](docs/v10.1-colour-and-architecture.md).
 
+## [12.2.1] — 2027-01-02 (External Road, Moving Traffic & Branding Polish)
+- **Continuous External Main Road & T-Junction (`src/scene/externalRoadTraffic.ts`):** Replaced the disconnected `-2900..-480` / `+480..+2900` road wings with one continuous two-lane dark asphalt highway grounded along verified OpenStreetMap `way/85242110` geometry through the `[-51.2, 567.6]` South Entrance T-junction (plus explicitly labelled illustrative horizon extensions west to `-2050 m` and east to `+1700 m`), rounded apron, crosswalk stripes, white edge/center markings, and roadside tropical vegetation.
+- **GPU-Instanced Fictional Left-Hand Traffic (`externalRoadTraffic.ts`):** Added `26` simulated vehicles (cars, buses, campus vans, motorcycles, EVs) with Indian left-hand lane offsets, headway spacing & collision avoidance, smooth acceleration/deceleration, turning motion near the campus junction, animated spinning wheels, dusk/rain headlights, and red brake lights.
+- **Compact `About AmritaVerse` Credits Card (`src/ui/App.tsx`, `styles.css`):** Replaced the technical attribution popup with a compact dark-glass card prominently displaying *AmritaVerse · Explore Your Campus Beyond Reality · Designed & Developed by Hemachandra Pinjala* alongside required IDEA-Amrita, OpenStreetMap, Overture Maps, and Open-Meteo attribution and an *About & Full Credits* button.
+- **Mobile D-pad & AI Assistant Overlap Fix:** Hid `.dpad-wrap` whenever the AI Campus Assistant drawer is open (`!assistantOpen`), reduced mobile `.dpad` size (`28×28 px` portrait, `26×26 px` landscape), and unified dark-glass styling across all three themes.
+- **Service Worker:** Bumped `public/sw.js` cache to `amritaverse-v12.2.1`.
+
 ## [12.2.0] — 2027-01-02 (Launch Edition)
 - **Seamless World & Roads (`fix(world)`):** Added tangent-aligned dashed center markings (`approachRoadZ` / `approachRoadSlope`) on the extended southern approach road wings and non-destructive cloned-material `polygonOffset` depth-biasing (`surfacePolygonOffsetBias`) for `GROUND_MainSports`, courts, and roads above `TERRAIN_Campus` without modifying `campus.glb`.
 - **Living Campus Headway & Brake Lights (`perf(simulation)`):** Added pure same-edge headway yielding (`computeYieldFactor`) to prevent vehicles clipping through each other on shared road edges plus GPU-instanced rear brake lights (`vehBrakeLight`).
