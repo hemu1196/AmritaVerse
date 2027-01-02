@@ -307,6 +307,7 @@ export class CampusScene {
     this.bindInput();
     this.resize();
     window.addEventListener('resize', this.resize);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.loop();
   }
 
@@ -1392,27 +1393,31 @@ export class CampusScene {
     this.qualityController = createQualityController(tier);
     this.authorized?.setQuality(tier);
     const dpr = window.devicePixelRatio || 1;
+    const maxDpr = this.isSmall ? 2 : tier === 'ultra' ? 3 : 2.5;
     this.renderer.setPixelRatio(
       tier === 'low' ? 1
         : tier === 'medium' ? Math.min(dpr, this.isSmall ? 1.5 : 2)
-        : tier === 'high' ? Math.min(dpr, 2.5)
-        : Math.min(dpr, 3),
+        : Math.min(dpr, maxDpr),
     );
-    this.renderer.shadowMap.enabled = tier !== 'low';
-    const shadowSize = tier === 'ultra' ? 4096 : tier === 'high' ? 2048 : tier === 'medium' ? 1024 : 512;
+    const prevShadows = this.renderer.shadowMap.enabled;
+    const nextShadows = tier !== 'low';
+    this.renderer.shadowMap.enabled = nextShadows;
+    const shadowSize = tier === 'ultra' ? (this.isSmall ? 2048 : 4096) : tier === 'high' ? 2048 : tier === 'medium' ? 1024 : 512;
     if (this.sun.shadow.mapSize.x !== shadowSize) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
-    this.sun.castShadow = tier !== 'low' && this.environment !== 'night';
-    this.scene.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (mesh.isMesh) {
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        mats.forEach((m) => { m.needsUpdate = true; });
-      }
-    });
+    this.sun.castShadow = nextShadows && this.environment !== 'night';
+    if (prevShadows !== nextShadows) {
+      this.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) {
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          mats.forEach((m) => { m.needsUpdate = true; });
+        }
+      });
+    }
     this.resize();
   }
 
@@ -1785,6 +1790,7 @@ export class CampusScene {
     void this.exitImmersive().catch(()=>{});
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resize);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.renderer.dispose();
     this.container.removeChild(this.renderer.domElement);
   }
@@ -1971,10 +1977,26 @@ export class CampusScene {
   }
 
   // ----------------------------------------------------------------- loop
-  private loop = () => {
+  private onVisibilityChange = () => {
     if (this.disposed) return;
+    if (document.hidden) {
+      if (this.raf) {
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+      }
+    } else if (!this.raf) {
+      // Drain elapsed delta so agents and vehicles do not jump on resume
+      this.clock.getDelta();
+      this.loop();
+    }
+  };
+
+  private loop = () => {
+    if (this.disposed || (typeof document !== 'undefined' && document.hidden)) {
+      this.raf = 0;
+      return;
+    }
     this.raf = requestAnimationFrame(this.loop);
-    if (typeof document !== 'undefined' && document.hidden) return;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
